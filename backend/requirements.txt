@@ -1,0 +1,56 @@
+# Web Framework & ASGI
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+sse-starlette==2.2.1
+websockets==14.1
+
+# Validation & Settings
+pydantic==2.10.4
+pydantic-settings==2.7.1
+email-validator==2.2.0
+
+# Database & Migrations
+sqlalchemy==2.0.36
+alembic==1.14.0
+psycopg[binary]==3.2.3
+
+# Redis & Background Tasks
+redis==5.2.1
+celery==5.4.0
+
+# Security & Auth
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+bcrypt==4.2.1
+
+# Agentic AI & LLM Orchestration
+langgraph==0.2.60
+langgraph-checkpoint==2.0.9
+langchain==0.3.14
+langchain-core==0.3.29
+langchain-openai==0.2.14
+langchain-google-genai==2.0.8
+openai==1.59.3
+tenacity==9.0.0
+
+# RAG & Retrieval
+sentence-transformers==3.3.1
+faiss-cpu==1.9.0.post1
+rank-bm25==0.2.2
+rapidfuzz==3.11.0
+
+# OCR & Document Processing
+pymupdf==1.25.1
+rapidocr-onnxruntime==1.4.4
+pillow==11.1.0
+reportlab==4.2.5
+
+# Voice AI & LiveKit
+livekit-api==0.8.2
+
+# Testing & Quality
+pytest==8.3.4
+pytest-asyncio==0.25.2
+httpx==0.28.1
+ruff==0.8.6
