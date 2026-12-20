@@ -1,11 +1,8 @@
 # FinVoice — Agentic AI Finance Employee
 
-**FinVoice** is a production-grade, full-stack Agentic AI financial operations platform built with **LangGraph**, **FastAPI**, **Next.js 16**, **FAISS + BM25 Hybrid RAG**, **OCR 3-Way Reconciliation**, **LiveKit Voice AI**, **Human-in-the-Loop (HITL) Approvals**, and an automated **60-Scenario Evaluation Suite**.
+**FinVoice** is an end-to-end, full-stack Agentic AI finance operations assistant built with **LangGraph**, **FastAPI**, **Next.js 16**, **FAISS + BM25 Hybrid RAG**, **OCR 3-Way Reconciliation**, **LiveKit Voice AI**, **Human-in-the-Loop (HITL) Approvals**, and an automated **60-Scenario Evaluation Suite**.
 
 ---
-
-GrowthX OffCampus
-N37SRS
 
 ## Architecture
 
