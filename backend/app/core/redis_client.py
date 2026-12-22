@@ -18,6 +18,9 @@ class CacheClient:
         self._memory: dict[str, tuple[str, datetime | None]] = {}
         self._lock = Lock()
         self._redis = None
+        if not redis_url or not redis_url.strip():
+            logger.info("REDIS_URL not configured; using thread-safe in-memory cache fallback.")
+            return
         try:
             import redis
 

@@ -122,14 +122,39 @@ def test_config_loads_from_different_cwd(tmp_path: Path, monkeypatch):
 
 def test_production_settings_reject_insecure_defaults():
     with pytest.raises(ValidationError, match="SECRET_KEY"):
-        Settings(app_env="production", secret_key="finvoice-dev-secret-key-change-in-production-32chars")
+        Settings(
+            app_env="production",
+            secret_key="finvoice-dev-secret-key-change-in-production-32chars",
+            database_url="postgresql+psycopg://user:pass@ep-test-pooler.us-east-2.aws.neon.tech/neondb",
+        )
 
     with pytest.raises(ValidationError, match="CORS_ORIGINS"):
         Settings(
             app_env="production",
             secret_key="a-strong-random-production-secret-key-over-32-chars",
             cors_origins="*",
+            database_url="postgresql+psycopg://user:pass@ep-test-pooler.us-east-2.aws.neon.tech/neondb",
         )
+
+    with pytest.raises(ValidationError, match="SQLite"):
+        Settings(
+            app_env="production",
+            secret_key="a-strong-random-production-secret-key-over-32-chars",
+            cors_origins="https://finvoice.vercel.app",
+            database_url="sqlite:///./finvoice_dev.db",
+        )
+
+
+def test_neon_database_url_normalization_and_alembic_unpooled():
+    s = Settings(
+        app_env="production",
+        secret_key="a-strong-random-production-secret-key-over-32-chars",
+        cors_origins="https://finvoice.vercel.app",
+        database_url="postgres://u:p@ep-cool-pooler.us-east-2.aws.neon.tech/neondb",
+        database_url_unpooled="postgresql://u:p@ep-cool.us-east-2.aws.neon.tech/neondb",
+    )
+    assert s.database_url == "postgresql+psycopg://u:p@ep-cool-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require"
+    assert s.alembic_database_url == "postgresql+psycopg://u:p@ep-cool.us-east-2.aws.neon.tech/neondb?sslmode=require"
 
 
 def test_health_and_readiness_endpoints(client):
