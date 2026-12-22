@@ -28,6 +28,7 @@ def list_policies(
             "filename": d.filename,
             "version": d.version,
             "status": d.status,
+            "storage_key": d.storage_key,
             "chunk_count": len(d.chunks),
             "created_at": d.created_at,
         }

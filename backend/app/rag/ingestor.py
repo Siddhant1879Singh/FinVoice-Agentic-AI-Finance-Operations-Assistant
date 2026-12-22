@@ -10,9 +10,13 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.agents.prompts.registry import PROMPT_INJECTION_PATTERNS
+from app.core.config import get_settings
+from app.core.logging import get_logger
 from app.database.models import PolicyChunk, PolicyDocument
 from app.rag.vector_store import get_vector_store
 from app.services.storage import get_storage_provider, sanitize_filename
+
+logger = get_logger(__name__)
 
 DEFAULT_FINANCE_POLICIES = [
     {
@@ -154,6 +158,7 @@ def ingest_policy_document(
             "version": exact_dup.version,
             "duplicate": True,
             "chunks_indexed": len(exact_dup.chunks),
+            "storage_key": exact_dup.storage_key,
         }
 
     latest_version = db.scalar(
@@ -165,6 +170,9 @@ def ingest_policy_document(
     normalized = clean_and_normalize_text(raw_text)
     parsed_chunks = chunk_policy_text(normalized)
 
+    ext = Path(filename).suffix.lower()
+    content_type = "application/pdf" if ext == ".pdf" else "text/plain"
+
     doc = PolicyDocument(
         title=title,
         category=category,
@@ -172,16 +180,24 @@ def ingest_policy_document(
         file_hash=file_hash,
         version=next_version,
         status="indexed",
+        content_type=content_type,
+        file_size=len(file_bytes),
     )
     db.add(doc)
     db.flush()
 
+    policy_key = f"policies/{doc.id}_{sanitize_filename(filename)}"
+    storage = get_storage_provider()
+    saved_key: str | None = None
     try:
-        storage = get_storage_provider()
-        policy_key = f"policies/{doc.id}_{sanitize_filename(filename)}"
-        storage.save(policy_key, file_bytes)
-    except Exception:
-        pass
+        saved_key = storage.save(policy_key, file_bytes, content_type=content_type)
+        doc.storage_key = saved_key
+    except Exception as exc:
+        settings = get_settings()
+        if settings.app_env == "production" or settings.storage_provider == "r2":
+            logger.error("Failed to persist policy document '%s' to durable storage: %s", filename, exc)
+            raise
+        logger.warning("Could not persist policy document '%s' to storage: %s", filename, exc)
 
     vector_records: list[dict[str, Any]] = []
     for idx, ch in enumerate(parsed_chunks):
@@ -207,7 +223,15 @@ def ingest_policy_document(
         )
 
     store = get_vector_store(index_dir=index_dir)
-    store.add_chunks(vector_records)
+    try:
+        store.add_chunks(vector_records)
+    except Exception:
+        if saved_key:
+            try:
+                storage.delete(saved_key)
+            except Exception:
+                pass
+        raise
     db.flush()
 
     return {
@@ -216,6 +240,7 @@ def ingest_policy_document(
         "version": doc.version,
         "duplicate": False,
         "chunks_indexed": len(vector_records),
+        "storage_key": doc.storage_key,
     }
 
 

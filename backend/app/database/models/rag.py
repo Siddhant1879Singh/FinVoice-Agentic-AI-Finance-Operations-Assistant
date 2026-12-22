@@ -16,6 +16,9 @@ class PolicyDocument(Base, TimestampMixin):
     file_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="indexed")
+    storage_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    content_type: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    file_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     chunks = relationship("PolicyChunk", back_populates="document", cascade="all, delete-orphan")
 

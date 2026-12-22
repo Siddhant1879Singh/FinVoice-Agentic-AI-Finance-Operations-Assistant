@@ -55,9 +55,11 @@ Target stack (zero AWS dependency, zero unnecessary paid services):
    - `OPENAI_API_KEY` (optional for mock reconciliation, required for live LLM/Whisper/TTS)
 
 ### Cost & Resource Sizing
-- **Render Free Tier (512 MB RAM)** may OOM when loading PyTorch + `sentence-transformers` + `cross-encoder` + `rapidocr-onnxruntime` simultaneously.
-- **Recommended minimum**: **Render Starter (512 MB - 1 GB)** or **Standard (2 GB RAM)** if running dense HuggingFace embeddings + OCR in the same container.
-- **Redis**: Omit `REDIS_URL` initially to avoid extra cost; in-memory fallback handles rate limiting and token revocation per instance.
+- `render.yaml` uses **`plan: free`** so you can deploy without paying upfront.
+- **Render Free Tier limitations**:
+  - **512 MB RAM**: PyTorch + `sentence-transformers` + `cross-encoder` + `rapidocr-onnxruntime` can approach or exceed 512 MB RAM under concurrent OCR/RAG requests. For steady production traffic with OCR + dense embeddings, upgrade to **Starter / Standard (1–2 GB+ RAM)**.
+  - **Auto-sleep**: Free instances spin down after 15 minutes of inactivity (30–60s cold start on the next request).
+  - **Monthly hours**: 750 free instance hours/month; ephemeral local disk (mitigated by Cloudflare R2).
 
 ---
 

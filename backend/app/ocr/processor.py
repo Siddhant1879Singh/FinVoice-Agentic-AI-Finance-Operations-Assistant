@@ -144,7 +144,7 @@ def process_uploaded_invoice(
 
     return {
         "status": "processed",
-        "saved_path": str(saved_path),
+        "saved_path": storage_ref,
         "extracted": extracted.model_dump(mode="json"),
         "invoice_id": invoice.id,
         "invoice_number": invoice.invoice_number,

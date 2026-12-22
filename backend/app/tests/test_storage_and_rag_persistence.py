@@ -138,3 +138,140 @@ def test_invoice_document_download_auth_and_retrieval(client, db_session, tmp_pa
 
     inv.document_path = original_path
     db_session.flush()
+
+
+def test_default_vector_store_syncs_and_hydrates_r2(tmp_path: Path, monkeypatch):
+    """Regression: get_vector_store() with default dir MUST sync to & hydrate from R2."""
+    from app.core.config import get_settings
+    from app.rag import vector_store as vs_mod
+
+    fake_client = _FakeS3Client()
+    r2 = R2StorageProvider(
+        endpoint_url="https://acct.r2.cloudflarestorage.com",
+        bucket_name="finvoice-docs",
+        access_key_id="key",
+        secret_access_key="secret",
+        client=fake_client,
+    )
+    settings = get_settings()
+    orig_dir = settings.vector_index_dir
+    orig_provider = settings.storage_provider
+    local_dir = tmp_path / "faiss_default"
+    settings.vector_index_dir = str(local_dir)
+    settings.storage_provider = "r2"
+    monkeypatch.setattr(vs_mod, "get_storage_provider", lambda: r2)
+    vs_mod.reset_vector_store_cache()
+
+    try:
+        store = vs_mod.get_vector_store()
+        assert store._sync_remote is True
+        added = store.add_chunks([{
+            "chunk_id": "chk-r2-1",
+            "document_id": "doc-r2-1",
+            "document_title": "R2 Policy",
+            "category": "approval_policy",
+            "version": 1,
+            "section_title": "Limits",
+            "content": "All wire transfers require manager approval.",
+        }])
+        assert added == 1
+        assert r2.exists(vs_mod.FAISS_INDEX_KEY)
+        assert r2.exists(vs_mod.FAISS_META_KEY)
+
+        # Simulate container restart: wipe local index files & cache, re-hydrate from R2
+        store.index_path.unlink()
+        store.meta_path.unlink()
+        vs_mod.reset_vector_store_cache()
+
+        rehydrated = vs_mod.get_vector_store()
+        assert rehydrated.index.ntotal == 1
+        assert rehydrated.metadata[0]["chunk_id"] == "chk-r2-1"
+
+        # Verify R2 save failure is NOT silently swallowed in r2/production mode
+        def _boom(*_a, **_kw):
+            raise RuntimeError("R2 write outage")
+
+        monkeypatch.setattr(r2, "save", _boom)
+        with pytest.raises(RuntimeError, match="R2 write outage"):
+            rehydrated.add_chunks([{
+                "chunk_id": "chk-r2-2",
+                "document_id": "doc-r2-1",
+                "document_title": "R2 Policy",
+                "category": "approval_policy",
+                "version": 1,
+                "section_title": "Limits",
+                "content": "Second rule.",
+            }])
+    finally:
+        settings.vector_index_dir = orig_dir
+        settings.storage_provider = orig_provider
+        vs_mod.reset_vector_store_cache()
+
+
+def test_invoice_upload_via_storage_provider_and_download(client, db_session, tmp_path: Path, monkeypatch):
+    """Regression: process_uploaded_invoice with default storage provider returns storage_ref without NameError."""
+    from app.ocr import processor as proc_mod
+
+    analyst_headers = auth_headers_for_role(db_session, "analyst@finvoice.ai")
+    storage = LocalStorageProvider(base_dir=tmp_path)
+    monkeypatch.setattr(proc_mod, "get_storage_provider", lambda: storage)
+    import app.api.routes.invoices as inv_routes
+    monkeypatch.setattr(inv_routes, "get_storage_provider", lambda: storage)
+
+    sample_invoice = (
+        b"Vendor: Acme Technologies Pvt Ltd\n"
+        b"Invoice Number: INV-99401\n"
+        b"Invoice Date: 2025-05-01\n"
+        b"Due Date: 2025-05-31\n"
+        b"Total Amount: INR 12500.00\n"
+        b"Currency: INR\n"
+    )
+    res = client.post(
+        "/api/invoices/upload",
+        files={"file": ("acme_99401.txt", sample_invoice, "text/plain")},
+        headers=analyst_headers,
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "processed"
+    assert body["saved_path"].startswith("uploads/")
+    assert storage.exists(body["saved_path"])
+
+    dl = client.get(f"/api/invoices/{body['invoice_id']}/document", headers=analyst_headers)
+    assert dl.status_code == 200
+    assert dl.content == sample_invoice
+
+
+def test_policy_document_persists_to_storage_and_db(db_session, tmp_path: Path, monkeypatch):
+    """Regression: ingest_policy_document persists original file to storage and records storage_key on PolicyDocument."""
+    from app.database.models import PolicyDocument
+    from app.rag import ingestor as ing_mod
+
+    fake_client = _FakeS3Client()
+    r2 = R2StorageProvider(
+        endpoint_url="https://acct.r2.cloudflarestorage.com",
+        bucket_name="finvoice-docs",
+        access_key_id="key",
+        secret_access_key="secret",
+        client=fake_client,
+    )
+    monkeypatch.setattr(ing_mod, "get_storage_provider", lambda: r2)
+
+    content = b"# Travel Policy\nAll flights must be booked 14 days in advance."
+    res = ing_mod.ingest_policy_document(
+        db_session,
+        title="Travel Expense Policy",
+        category="travel",
+        filename="travel_policy.txt",
+        file_bytes=content,
+        index_dir=str(tmp_path / "idx"),
+    )
+    assert res["storage_key"] is not None
+    assert res["storage_key"].startswith("policies/")
+    assert r2.read(res["storage_key"]) == content
+
+    doc = db_session.get(PolicyDocument, res["document_id"])
+    assert doc is not None
+    assert doc.storage_key == res["storage_key"]
+    assert doc.file_size == len(content)
+    assert doc.content_type == "text/plain"

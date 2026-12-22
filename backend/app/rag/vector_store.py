@@ -1,4 +1,4 @@
-"""FAISS vector store persisted on disk alongside chunk IDs and metadata."""
+"""FAISS vector store persisted on disk and synchronized with durable object storage (R2/Local)."""
 
 import json
 from pathlib import Path
@@ -9,17 +9,25 @@ import faiss
 import numpy as np
 
 from app.core.config import get_settings
+from app.core.logging import get_logger
 from app.rag.embeddings import EMBEDDING_DIM, get_embedding_service
 from app.services.storage import get_storage_provider
 
+logger = get_logger(__name__)
+
+FAISS_INDEX_KEY = "faiss_index/policies.faiss"
+FAISS_META_KEY = "faiss_index/policies_meta.json"
+
 
 class FaissVectorStore:
-    """Thread-safe FAISS IndexFlatIP store with persisted chunk metadata (local + durable object storage)."""
+    """Thread-safe FAISS IndexFlatIP store with persisted chunk metadata."""
 
-    def __init__(self, index_dir: str | None = None):
-        self._custom_dir = index_dir is not None
-        self.index_dir = Path(index_dir or get_settings().vector_index_dir)
+    def __init__(self, index_dir: str | None = None, *, sync_remote: bool | None = None):
+        default_dir = Path(get_settings().vector_index_dir).resolve()
+        resolved_dir = Path(index_dir).resolve() if index_dir else default_dir
+        self.index_dir = resolved_dir
         self.index_dir.mkdir(parents=True, exist_ok=True)
+        self._sync_remote = sync_remote if sync_remote is not None else (resolved_dir == default_dir)
         self.index_path = self.index_dir / "policies.faiss"
         self.meta_path = self.index_dir / "policies_meta.json"
         self._lock = Lock()
@@ -28,20 +36,25 @@ class FaissVectorStore:
         self._load()
 
     def _load(self) -> None:
-        if not self._custom_dir and (not self.index_path.exists() or not self.meta_path.exists()):
+        settings = get_settings()
+        if self._sync_remote and (not self.index_path.exists() or not self.meta_path.exists()):
             try:
                 storage = get_storage_provider()
-                if storage.exists("faiss_index/policies.faiss") and storage.exists("faiss_index/policies_meta.json"):
-                    self.index_path.write_bytes(storage.read("faiss_index/policies.faiss"))
-                    self.meta_path.write_bytes(storage.read("faiss_index/policies_meta.json"))
-            except Exception:
-                pass
+                if storage.exists(FAISS_INDEX_KEY) and storage.exists(FAISS_META_KEY):
+                    self.index_path.write_bytes(storage.read(FAISS_INDEX_KEY))
+                    self.meta_path.write_bytes(storage.read(FAISS_META_KEY))
+            except Exception as exc:
+                if settings.app_env == "production" or settings.storage_provider == "r2":
+                    logger.error("Failed to hydrate FAISS index from durable storage: %s", exc)
+                    raise
+                logger.warning("Could not hydrate FAISS index from storage: %s", exc)
 
         if self.index_path.exists() and self.meta_path.exists():
             try:
                 self.index = faiss.read_index(str(self.index_path))
                 self.metadata = json.loads(self.meta_path.read_text(encoding="utf-8"))
-            except Exception:
+            except Exception as exc:
+                logger.warning("Failed to read local FAISS index (%s); starting empty.", exc)
                 self.index = faiss.IndexFlatIP(EMBEDDING_DIM)
                 self.metadata = []
 
@@ -49,13 +62,17 @@ class FaissVectorStore:
         faiss.write_index(self.index, str(self.index_path))
         meta_bytes = json.dumps(self.metadata, ensure_ascii=False, indent=2).encode("utf-8")
         self.meta_path.write_bytes(meta_bytes)
-        if not self._custom_dir:
+        if self._sync_remote:
+            settings = get_settings()
             try:
                 storage = get_storage_provider()
-                storage.save("faiss_index/policies.faiss", self.index_path.read_bytes())
-                storage.save("faiss_index/policies_meta.json", meta_bytes, content_type="application/json")
-            except Exception:
-                pass
+                storage.save(FAISS_INDEX_KEY, self.index_path.read_bytes())
+                storage.save(FAISS_META_KEY, meta_bytes, content_type="application/json")
+            except Exception as exc:
+                if settings.app_env == "production" or settings.storage_provider == "r2":
+                    logger.error("Failed to persist FAISS index to durable storage: %s", exc)
+                    raise
+                logger.warning("Could not persist FAISS index to storage: %s", exc)
 
     def add_chunks(self, chunk_records: list[dict[str, Any]]) -> int:
         if not chunk_records:
@@ -106,8 +123,16 @@ class FaissVectorStore:
 _STORE_CACHE: dict[str, FaissVectorStore] = {}
 
 
+def reset_vector_store_cache() -> None:
+    """Clear in-memory vector store cache (for tests or storage provider switches)."""
+    _STORE_CACHE.clear()
+
+
 def get_vector_store(index_dir: str | None = None) -> FaissVectorStore:
-    key = str(Path(index_dir or get_settings().vector_index_dir).resolve())
+    default_dir = Path(get_settings().vector_index_dir).resolve()
+    resolved = Path(index_dir).resolve() if index_dir else default_dir
+    key = str(resolved)
     if key not in _STORE_CACHE:
-        _STORE_CACHE[key] = FaissVectorStore(index_dir=key)
+        is_default = (index_dir is None) or (resolved == default_dir)
+        _STORE_CACHE[key] = FaissVectorStore(index_dir=key, sync_remote=is_default)
     return _STORE_CACHE[key]

@@ -8,7 +8,8 @@ services:
     runtime: docker
     rootDir: backend
     dockerfilePath: ./Dockerfile
-    plan: starter
+    # Free tier (512 MB RAM, spins down after 15m idle). Upgrade to Starter/Standard if OCR+embeddings exceed 512 MB.
+    plan: free
     healthCheckPath: /ready
     preDeployCommand: alembic upgrade head
     startCommand: sh -c "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"
