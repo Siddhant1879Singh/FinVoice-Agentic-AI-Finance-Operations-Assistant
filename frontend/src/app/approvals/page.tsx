@@ -26,8 +26,22 @@ export default function ApprovalsPage() {
   }, [statusFilter]);
 
   useEffect(() => {
-    void loadApprovals();
-  }, [loadApprovals]);
+    let active = true;
+    const q = statusFilter ? `?status=${statusFilter}` : "";
+    apiFetch<ApprovalItem[]>(`/api/approvals${q}`)
+      .then((data) => {
+        if (active) {
+          setApprovals(data);
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [statusFilter]);
 
   async function decide(id: string, action: "approve" | "reject") {
     setMessage(null);
@@ -48,8 +62,8 @@ export default function ApprovalsPage() {
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-white">Human-in-the-Loop Approvals</h1>
-            <p className="text-sm text-slate-400">
+            <h1 className="text-xl font-semibold tracking-tight text-[#202722]">Human-in-the-Loop Approvals</h1>
+            <p className="text-xs text-[#737B75] mt-0.5">
               Payload-bound, expiry-enforced approval queue for payments and external vendor emails.
             </p>
           </div>
@@ -67,16 +81,16 @@ export default function ApprovalsPage() {
         </div>
 
         {message && (
-          <div className="rounded-lg border border-blue-800/70 bg-blue-950/40 px-4 py-3 text-sm text-blue-200">
+          <div className="rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] px-4 py-3 text-xs text-[#166534]">
             {message}
           </div>
         )}
 
         {loading ? (
-          <div className="text-sm text-slate-400">Loading approvals...</div>
+          <div className="text-xs text-[#737B75]">Loading approvals...</div>
         ) : approvals.length === 0 ? (
           <Card>
-            <CardContent className="p-8 text-center text-sm text-slate-500">
+            <CardContent className="p-8 text-center text-xs text-[#737B75]">
               No {statusFilter || ""} approval requests found.
             </CardContent>
           </Card>

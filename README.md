@@ -1,67 +1,130 @@
-# FinVoice — Agentic AI Finance Employee
+# FinVoice 2.0 — AI Finance Operations & Autonomous Financial Intelligence Platform
 
-**FinVoice** is an end-to-end, full-stack Agentic AI finance operations assistant built with **LangGraph**, **FastAPI**, **Next.js 16**, **FAISS + BM25 Hybrid RAG**, **OCR 3-Way Reconciliation**, **LiveKit Voice AI**, **Human-in-the-Loop (HITL) Approvals**, and an automated **60-Scenario Evaluation Suite**.
+**FinVoice** is a production-grade, full-stack Agentic AI financial operations platform built with **LangGraph**, **FastAPI**, **Next.js 16**, **FAISS + BM25 Hybrid RAG**, **OCR 3-Way Reconciliation**, **LiveKit Voice AI**, **Human-in-the-Loop (HITL) Approvals**, and an automated **60-Scenario Evaluation Suite**.
 
 ---
 
-## Architecture
+## Unified Architecture
 
 ```mermaid
 flowchart TB
-    User["User (Text / Real-Time Voice)"] --> Frontend["Next.js 16 + TypeScript + Tailwind + Recharts"]
+    User["User (Web UI / Text / Voice)"] --> Frontend["Next.js 16 Warm-Neutral Fintech UI"]
     Frontend -->|"REST / SSE / LiveKit"| API["FastAPI Backend + JWT RBAC"]
+
     API --> Supervisor["LangGraph Supervisor Agent"]
+    Supervisor --> Agents["6 Specialist Agents (Research, Finance, Invoice, Compliance, Comm, Evaluator)"]
+    Agents --> Tools["22 Permissioned Tools + RBAC"]
 
-    Supervisor --> Research["Research Agent (SQL + Hybrid RAG)"]
-    Supervisor --> Finance["Finance Analysis Agent (Decimal Math)"]
-    Supervisor --> Invoice["Invoice Intelligence Agent (OCR + 3-Way Match)"]
-    Supervisor --> Compliance["Compliance Agent (Deterministic Policy Engine)"]
-    Supervisor --> Comm["Communication Agent (Approval-Gated Email)"]
-    Supervisor --> Eval["Evaluator Agent (Bounded Groundedness Loop)"]
+    API --> ReconService["Reconciliation Service Layer"]
+    Tools --> ReconService
 
-    Research & Finance & Invoice & Compliance & Comm --> Tools["Typed Tool Registry (17 Tools + RBAC)"]
-    Tools --> Data[("PostgreSQL / SQLite + Redis + FAISS Index")]
-    Compliance & Comm --> HITL["HITL Approval Queue (SHA-256 Payload Bound)"]
+    ReconService --> Pipeline["Reconciliation Engine (backend/app/reconciliation/)"]
+    Pipeline --> Stages["Normalization -> Multi-Signal Blocking -> Exact -> RapidFuzz -> AI Verification -> Deterministic Validator -> Collision Controller -> Exception Investigator -> Canonical Accountant"]
+
+    Pipeline --> DB[("PostgreSQL / SQLite + Alembic Migrations")]
+    Tools --> DB
+    Tools --> RAG["FAISS + BM25 Hybrid RAG + Redis"]
 ```
 
 ---
 
 ## Key Capabilities
 
-- **Multi-Agent Orchestration (`backend/app/agents/`)**: Typed `FinVoiceState`, parallel fan-out (Research + Finance), conditional routing, `MemorySaver` checkpointing, and bounded Evaluator verification (`max_retries = 2`).
-- **Deterministic Financial Arithmetic (`Decimal`)**: Balances, overdue aging, duplicate detection (`rapidfuzz`), and 3-way PO/GRN/Invoice reconciliation are computed in Python `Decimal` — never delegated to an LLM.
-- **Hybrid RAG (`backend/app/rag/`)**: BM25 lexical search + FAISS `IndexFlatIP` dense vectors + Reciprocal Rank Fusion + Cross-Encoder reranking, with prompt-injection sanitization at ingestion and query time.
-- **Invoice OCR & 3-Way Match (`backend/app/ocr/`)**: PyMuPDF digital PDF extraction + RapidOCR fallback for scanned images, automatic vendor matching, duplicate checks, and PO/GRN reconciliation.
-- **Real-Time Voice AI (`backend/app/voice/`)**: LiveKit room/token lifecycle, OpenAI Whisper STT & TTS adapters (with WebSocket/Web Speech fallback), financial speech formatting (Indian Lakh/Crore & USD), and VAD interruption handling.
-- **Human-in-the-Loop Approvals (`backend/app/services/approval_service.py`)**: SHA-256 payload hashing, expiry enforcement, idempotency keys, and RBAC (`viewer < finance_analyst < finance_manager < admin`).
-- **60-Scenario Evaluation Framework (`backend/app/evaluation/`)**: Automated benchmark runner scoring intent, tool selection, `Decimal` correctness, approval compliance, and groundedness, persisted to the database.
+### Preserved FinVoice 1.0 Capabilities
+- **Supervisor-based LangGraph Architecture**: Parallel fan-out, conditional routing, `MemorySaver` checkpointing, and bounded Evaluator verification (`max_retries = 2`).
+- **Invoice OCR & 3-Way Matching**: PyMuPDF + RapidOCR extraction, vendor matching, RapidFuzz duplicate detection, and PO/GRN 3-way reconciliation.
+- **Hybrid RAG & Versioned Policies**: BM25 + FAISS `IndexFlatIP` + Reciprocal Rank Fusion + Cross-Encoder reranking with prompt-injection sanitization.
+- **HITL Approvals & 4-Role RBAC**: SHA-256 payload-bound approvals, expiration, idempotency, and `viewer < finance_analyst < finance_manager < admin` enforcement.
+- **Voice AI**: LiveKit room/token lifecycle, Whisper STT/TTS adapters, and Indian/USD financial speech formatting.
+
+### New FinVoice 2.0 Reconciliation Capabilities
+- **Multi-Source Ingestion & Normalization (`app/reconciliation/ingestion.py`, `normalization.py`)**: Reconciles General Ledger, Bank Statements, and Supplier Invoices from CSV uploads (with schema validation & preview) or live database records. Normalizes dates, ISO-4217 currencies, `Decimal` amounts, legal suffixes, and canonical vendor entities.
+- **Multi-Signal Candidate Generation (`app/reconciliation/matching.py`)**: Reference blocking, Canonical Entity blocking, and Proximity blocking with miss-reason tracking.
+- **Exact + Configurable Fuzzy Scoring**: Deterministic exact matching first; RapidFuzz scoring with configurable weights (`0.40` name, `0.40` amount, `0.20` date) loaded from `backend/configs/reconciliation.yaml`.
+- **Confidence Routing & Advisory AI Verification (`app/reconciliation/verification.py`)**: High (`>= 0.85`), Mid (`[0.50, 0.85)` -> AI verification), Low (`< 0.50` -> exception). Live mode uses FinVoice's `LLMProviderService` and never silently substitutes a mock success on provider failure.
+- **Deterministic Financial Validation (`app/reconciliation/validation.py`)**: Authoritative `Decimal` arithmetic checks for currency consistency, absolute/relative amount tolerances, date tolerances, duplicate clones, and same-source guards. AI can never override a failed validation.
+- **Collision Resolution (`app/reconciliation/controller.py`)**: Global proposal ranking with explicit `SUPERSEDED` decisions and full winning/losing metadata—no proposal is silently discarded.
+- **Canonical Accounting (`app/reconciliation/accounting.py`)**: Union-Find grouping prevents double-counting ($1,000 across Ledger + Bank + Invoice = $1,000 canonical value, not $3,000).
+- **Exception Management & Ground-Truth Evaluation (`app/reconciliation/investigation.py`, `evaluation.py`, `synthetic.py`)**: Actionable escalation queue (`NO_CANDIDATE`, `AMBIGUOUS`, `LOW_CONFIDENCE`, `LIKELY_DUPLICATE`, `VALIDATION_FAILED`, `SUPERSEDED`) and seed-based synthetic benchmark evaluation (Precision, Recall, F1, Candidate Recall, Duplicate Escape Rate, Critical Error Rate, Silent Drop Count).
 
 ---
 
-## Quick Start
+## Database Schema & Migrations
 
-See [docs/setup.md](docs/setup.md) for full instructions, [docs/api.md](docs/api.md) for API endpoints, and [docs/evaluation.md](docs/evaluation.md) for benchmark details.
+Alembic migration `20261222_0002_reconciliation_engine.py` adds:
+- `reconciliation_runs`
+- `reconciliation_source_records`
+- `canonical_transactions`
+- `reconciliation_decisions`
+- `reconciliation_exceptions`
+- `reconciliation_ai_verifications`
+- `reconciliation_audit_events`
+- `reconciliation_eval_runs`
 
-### 1. Run Backend Locally
+Run migrations:
 ```powershell
 cd backend
-.venv\Scripts\activate
-uvicorn app.main:app --reload --port 8000
+.\.venv\Scripts\alembic.exe upgrade head
 ```
 
-### 2. Run Frontend Locally
+---
+
+## Reconciliation API Endpoints
+
+All endpoints require JWT authentication; write/resolve operations enforce RBAC (`finance_analyst`, `finance_manager`, `admin`).
+
+- `POST /api/reconciliation/validate-csv` — Validate CSV schema and preview rows (`LEDGER`, `BANK`, `INVOICE`)
+- `POST /api/reconciliation/run-csv` — Run multi-source reconciliation from uploaded CSVs (supports `idempotent=true`)
+- `POST /api/reconciliation/run-database` — Run reconciliation against live FinVoice database records
+- `POST /api/reconciliation/evaluate` — Run reproducible seed-based synthetic ground-truth benchmark
+- `GET /api/reconciliation/runs` — List reconciliation runs
+- `GET /api/reconciliation/runs/{run_id}` — Detailed run view (canonical transactions, superseded proposals, exceptions, AI verifications, audit events)
+- `GET /api/reconciliation/runs/{run_id}/report` — Download CSV reconciliation report
+- `GET /api/reconciliation/transactions` & `GET /api/reconciliation/transactions/{tx_id}` — Canonical transaction explorer & lineage
+- `GET /api/reconciliation/exceptions` & `POST /api/reconciliation/exceptions/{exception_id}/resolve` — Filter & resolve exceptions with audit rationale
+- `GET /api/reconciliation/analytics` — Separate live operational metrics and offline ground-truth benchmarks
+- `GET /api/analytics/audit-logs`, `GET /api/analytics/purchase-orders`, `GET /api/analytics/goods-receipts` — Operational & control center views
+
+---
+
+## Environment Variables
+
+Configure `.env` (see `.env.example`):
+- `DATABASE_URL` — PostgreSQL (production) or SQLite (`sqlite:///./finvoice_dev.db` for local dev)
+- `SECRET_KEY` — JWT signing secret (min 16 chars)
+- `PRIMARY_LLM_PROVIDER` — `openai` | `gemini` | `local`
+- `OPENAI_API_KEY`, `GOOGLE_API_KEY` — Optional live LLM keys
+- `REDIS_URL` — Redis cache/rate-limit URL
+- Reconciliation thresholds & weights are configured in `backend/configs/reconciliation.yaml`.
+
+---
+
+## Local Development, Docker & Testing
+
+### Backend (Local)
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+```
+
+### Frontend (Local)
 ```powershell
 cd frontend
+npm install
 npm run dev
 ```
 
-### 3. Run Full Stack with Docker Compose
+### Docker Compose
 ```bash
 docker compose -f infra/docker-compose.yml up --build
 ```
 
-### 4. Run Automated Tests
+### Automated Tests & Frontend Checks
 ```powershell
 cd backend
-.venv\Scripts\python.exe -m pytest app/tests/ -v
+.\.venv\Scripts\python.exe -m pytest app/tests/ -v
+
+cd ..\frontend
+npm run lint
+npm run build
 ```

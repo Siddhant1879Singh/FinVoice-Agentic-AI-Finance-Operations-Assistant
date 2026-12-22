@@ -14,9 +14,15 @@ from app.database.models import (
     AgentExecution,
     Approval,
     AuditLog,
+    CanonicalTransaction,
     EvaluationRun,
+    GoodsReceipt,
     Invoice,
+    MultiSourceReconciliationRun,
     Payment,
+    PurchaseOrder,
+    ReconciliationException,
+    ReconciliationSourceRecord,
     ToolExecution,
     User,
 )
@@ -72,6 +78,84 @@ def get_overview(
         for k, v in sorted(vendor_outstanding.items(), key=lambda kv: kv[1], reverse=True)[:8]
     ]
 
+    # Multi-source reconciliation operational metrics from latest run
+    latest_run = db.scalar(
+        select(MultiSourceReconciliationRun).order_by(MultiSourceReconciliationRun.created_at.desc()).limit(1)
+    )
+    open_exceptions_count = db.scalar(
+        select(func.count(ReconciliationException.id)).where(ReconciliationException.review_status == "OPEN")
+    ) or 0
+
+    recon_summary: dict = {
+        "has_run": latest_run is not None,
+        "latest_run_id": latest_run.id if latest_run else None,
+        "latest_run_name": latest_run.name if latest_run else None,
+        "ledger_records": 0,
+        "bank_transactions": 0,
+        "invoice_records": 0,
+        "reconciled_transactions": 0,
+        "unmatched_transactions": 0,
+        "pending_exceptions": open_exceptions_count,
+        "total_canonical_value": "0.00",
+        "matched_canonical_value": "0.00",
+        "unresolved_canonical_value": "0.00",
+        "reconciliation_success_rate": 0.0,
+        "processing_time_ms": 0.0,
+        "match_stage_distribution": [],
+        "exception_breakdown": [],
+        "ai_stats": {
+            "provider_mode": latest_run.ai_provider_mode if latest_run else "MOCK",
+            "model": latest_run.ai_model if latest_run else "N/A",
+            "ai_matches": latest_run.ai_matches if latest_run else 0,
+            "estimated_cost_usd": latest_run.ai_estimated_cost_usd if latest_run else 0.0,
+        },
+    }
+    if latest_run:
+        src_rows = db.scalars(
+            select(ReconciliationSourceRecord).where(ReconciliationSourceRecord.run_id == latest_run.id)
+        ).all()
+        canon_rows = db.scalars(
+            select(CanonicalTransaction).where(CanonicalTransaction.run_id == latest_run.id)
+        ).all()
+        exc_rows = db.scalars(
+            select(ReconciliationException).where(ReconciliationException.run_id == latest_run.id)
+        ).all()
+
+        ledger_c = sum(1 for r in src_rows if r.source_type == "LEDGER")
+        bank_c = sum(1 for r in src_rows if r.source_type == "BANK")
+        inv_c = sum(1 for r in src_rows if r.source_type == "INVOICE")
+        reconciled_c = sum(1 for c in canon_rows if c.reconciliation_status in {"FULLY_RECONCILED", "PARTIALLY_RECONCILED"})
+        unmatched_c = sum(1 for c in canon_rows if c.reconciliation_status == "UNRESOLVED")
+        total_c = len(canon_rows)
+        success_rate = round((reconciled_c / total_c) * 100.0, 2) if total_c > 0 else 0.0
+
+        exc_by_reason: dict[str, int] = defaultdict(int)
+        for ex in exc_rows:
+            exc_by_reason[ex.reason_code] += 1
+
+        recon_summary.update({
+            "ledger_records": ledger_c,
+            "bank_transactions": bank_c,
+            "invoice_records": inv_c,
+            "reconciled_transactions": reconciled_c,
+            "unmatched_transactions": unmatched_c,
+            "total_canonical_value": str(Decimal(str(latest_run.total_canonical_value)).quantize(Decimal("0.01"))),
+            "matched_canonical_value": str(Decimal(str(latest_run.matched_canonical_value)).quantize(Decimal("0.01"))),
+            "unresolved_canonical_value": str(Decimal(str(latest_run.unresolved_canonical_value)).quantize(Decimal("0.01"))),
+            "reconciliation_success_rate": success_rate,
+            "processing_time_ms": latest_run.processing_time_ms,
+            "match_stage_distribution": [
+                {"stage": "Exact", "count": latest_run.exact_matches},
+                {"stage": "Fuzzy Direct", "count": latest_run.fuzzy_matches},
+                {"stage": "AI Verified", "count": latest_run.ai_matches},
+                {"stage": "Superseded", "count": latest_run.superseded_count},
+                {"stage": "Exceptions", "count": latest_run.exceptions_count},
+            ],
+            "exception_breakdown": [
+                {"reason": k, "count": v} for k, v in sorted(exc_by_reason.items())
+            ],
+        })
+
     fmt = lambda d: {k: str(v.quantize(Decimal("0.01"))) for k, v in sorted(d.items())}
     return {
         "total_invoices": len(invoices),
@@ -81,6 +165,7 @@ def get_overview(
         "payments_this_month_by_currency": fmt(payments_this_month),
         "status_distribution": [{"status": k, "count": v} for k, v in status_dist.items()],
         "outstanding_by_vendor": top_vendors,
+        "reconciliation": recon_summary,
         "recent_activity": [
             {
                 "id": a.id,
@@ -255,5 +340,103 @@ def get_observability_metrics(
                 "created_at": r.created_at,
             }
             for r in eval_runs
+        ],
+    }
+
+
+@router.get("/audit-logs")
+def list_audit_logs(
+    resource_type: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    _current_user: User = Depends(get_current_user),
+):
+    stmt = select(AuditLog).options(joinedload(AuditLog.user))
+    if resource_type:
+        stmt = stmt.where(AuditLog.resource_type == resource_type)
+    logs = db.execute(stmt.order_by(AuditLog.timestamp.desc()).limit(limit)).unique().scalars().all()
+    return {
+        "count": len(logs),
+        "items": [
+            {
+                "id": l.id,
+                "user_id": l.user_id,
+                "user_name": l.user.name if l.user else "System",
+                "action": l.action,
+                "resource_type": l.resource_type,
+                "resource_id": l.resource_id,
+                "details": l.details,
+                "timestamp": l.timestamp,
+            }
+            for l in logs
+        ],
+    }
+
+
+@router.get("/purchase-orders")
+def list_purchase_orders(
+    search: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=100),
+    db: Session = Depends(get_db),
+    _current_user: User = Depends(get_current_user),
+):
+    stmt = select(PurchaseOrder).options(
+        joinedload(PurchaseOrder.vendor),
+        joinedload(PurchaseOrder.items),
+        joinedload(PurchaseOrder.goods_receipts),
+    )
+    if search:
+        stmt = stmt.where(PurchaseOrder.po_number.ilike(f"%{search.strip()}%"))
+    rows = db.execute(stmt.order_by(PurchaseOrder.order_date.desc()).limit(limit)).unique().scalars().all()
+    return {
+        "count": len(rows),
+        "items": [
+            {
+                "id": po.id,
+                "po_number": po.po_number,
+                "vendor_name": po.vendor.name if po.vendor else po.vendor_id,
+                "order_date": po.order_date.isoformat(),
+                "total_amount": str(po.total_amount),
+                "currency": po.currency,
+                "status": po.status,
+                "item_count": len(po.items),
+                "grn_count": len(po.goods_receipts),
+            }
+            for po in rows
+        ],
+    }
+
+
+@router.get("/goods-receipts")
+def list_goods_receipts(
+    limit: int = Query(default=50, ge=1, le=100),
+    db: Session = Depends(get_db),
+    _current_user: User = Depends(get_current_user),
+):
+    rows = (
+        db.execute(
+            select(GoodsReceipt)
+            .options(joinedload(GoodsReceipt.purchase_order).joinedload(PurchaseOrder.vendor))
+            .order_by(GoodsReceipt.received_date.desc())
+            .limit(limit)
+        )
+        .unique()
+        .scalars()
+        .all()
+    )
+    return {
+        "count": len(rows),
+        "items": [
+            {
+                "id": g.id,
+                "receipt_number": g.receipt_number,
+                "po_number": g.purchase_order.po_number if g.purchase_order else g.purchase_order_id,
+                "vendor_name": g.purchase_order.vendor.name if g.purchase_order and g.purchase_order.vendor else "Unknown",
+                "received_date": g.received_date.isoformat(),
+                "received_quantity": str(g.received_quantity) if g.received_quantity is not None else "0",
+                "status": g.status,
+                "notes": g.notes,
+            }
+            for g in rows
         ],
     }

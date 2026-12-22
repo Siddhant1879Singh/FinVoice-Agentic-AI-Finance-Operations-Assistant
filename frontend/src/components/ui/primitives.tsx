@@ -5,7 +5,7 @@ export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElemen
   return (
     <div
       className={cn(
-        "rounded-xl border border-slate-800 bg-slate-900/70 backdrop-blur-sm shadow-sm",
+        "rounded-xl border border-[#E5E7E2] bg-white shadow-[0_1px_2px_rgba(32,39,34,0.04)]",
         className
       )}
       {...props}
@@ -14,15 +14,15 @@ export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElemen
 }
 
 export function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("flex flex-col space-y-1.5 p-5 pb-3", className)} {...props} />;
+  return <div className={cn("flex flex-col space-y-1 px-5 pt-5 pb-3", className)} {...props} />;
 }
 
 export function CardTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
-  return <h3 className={cn("text-base font-semibold tracking-tight text-slate-100", className)} {...props} />;
+  return <h3 className={cn("text-sm font-semibold tracking-tight text-[#202722]", className)} {...props} />;
 }
 
 export function CardContent({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("p-5 pt-2", className)} {...props} />;
+  return <div className={cn("px-5 pb-5 pt-1", className)} {...props} />;
 }
 
 type ButtonVariant = "primary" | "secondary" | "outline" | "danger" | "ghost";
@@ -33,16 +33,16 @@ export function Button({
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant }) {
   const variants: Record<ButtonVariant, string> = {
-    primary: "bg-blue-600 hover:bg-blue-500 text-white shadow-sm",
-    secondary: "bg-slate-800 hover:bg-slate-700 text-slate-100",
-    outline: "border border-slate-700 bg-transparent hover:bg-slate-800 text-slate-200",
-    danger: "bg-rose-600 hover:bg-rose-500 text-white",
-    ghost: "bg-transparent hover:bg-slate-800/70 text-slate-300",
+    primary: "bg-[#166534] hover:bg-[#14532D] text-white shadow-xs",
+    secondary: "bg-[#F3F4F0] hover:bg-[#E7E9E3] text-[#202722] border border-[#E5E7E2]",
+    outline: "border border-[#D7DBD3] bg-white hover:bg-[#F8F8F5] text-[#202722]",
+    danger: "bg-[#B91C1C] hover:bg-[#991B1B] text-white shadow-xs",
+    ghost: "bg-transparent hover:bg-[#F3F4F0] text-[#4A534C]",
   };
   return (
     <button
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer",
+        "inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer",
         variants[variant],
         className
       )}
@@ -55,7 +55,19 @@ export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInp
   return (
     <input
       className={cn(
-        "w-full rounded-lg border border-slate-700 bg-slate-950/80 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500",
+        "w-full rounded-lg border border-[#D7DBD3] bg-white px-3 py-2 text-sm text-[#202722] placeholder:text-[#9CA39E] focus:border-[#166534] focus:outline-none focus:ring-2 focus:ring-[#166534]/15 transition-shadow",
+        className
+      )}
+      {...props}
+    />
+  );
+}
+
+export function Select({ className, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <select
+      className={cn(
+        "rounded-lg border border-[#D7DBD3] bg-white px-3 py-2 text-sm text-[#202722] focus:border-[#166534] focus:outline-none focus:ring-2 focus:ring-[#166534]/15 transition-shadow",
         className
       )}
       {...props}
@@ -71,11 +83,11 @@ export function Badge({
   ...props
 }: React.HTMLAttributes<HTMLSpanElement> & { tone?: BadgeTone }) {
   const tones: Record<BadgeTone, string> = {
-    default: "bg-slate-800 text-slate-300 border-slate-700",
-    success: "bg-emerald-950/70 text-emerald-300 border-emerald-800/70",
-    warning: "bg-amber-950/70 text-amber-300 border-amber-800/70",
-    danger: "bg-rose-950/70 text-rose-300 border-rose-800/70",
-    info: "bg-blue-950/70 text-blue-300 border-blue-800/70",
+    default: "bg-[#F3F4F0] text-[#4A534C] border-[#E5E7E2]",
+    success: "bg-[#ECFDF5] text-[#166534] border-[#BBF7D0]",
+    warning: "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]",
+    danger: "bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]",
+    info: "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]",
   };
   return (
     <span
@@ -89,11 +101,83 @@ export function Badge({
   );
 }
 
+export function Skeleton({ className }: { className?: string }) {
+  return <div className={cn("animate-pulse rounded-lg bg-[#EAECE6]", className)} />;
+}
+
+export function EmptyState({
+  icon,
+  title,
+  description,
+  action,
+}: {
+  icon?: React.ReactNode;
+  title: string;
+  description: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#D7DBD3] bg-[#FAFAF7] px-6 py-12 text-center">
+      {icon && <div className="mb-3 text-[#737B75]">{icon}</div>}
+      <h4 className="text-sm font-semibold text-[#202722]">{title}</h4>
+      <p className="mt-1 max-w-md text-xs text-[#737B75]">{description}</p>
+      {action && <div className="mt-4">{action}</div>}
+    </div>
+  );
+}
+
 export function statusTone(status: string): BadgeTone {
   const s = status.toLowerCase();
-  if (["paid", "matched", "approved", "completed", "active", "success"].includes(s)) return "success";
-  if (["pending", "partially_paid", "unreconciled", "needs_review"].includes(s)) return "warning";
-  if (["overdue", "mismatch", "quantity_mismatch", "rejected", "failed", "blocked", "flagged_duplicate"].includes(s))
+  if (
+    [
+      "paid",
+      "matched",
+      "approved",
+      "completed",
+      "active",
+      "success",
+      "fully_reconciled",
+      "resolved",
+      "exact",
+      "exact_matched",
+      "received",
+    ].includes(s)
+  ) {
+    return "success";
+  }
+  if (
+    [
+      "pending",
+      "partially_paid",
+      "unreconciled",
+      "needs_review",
+      "partially_reconciled",
+      "in_review",
+      "fuzzy_direct",
+      "ai_verified",
+      "superseded",
+      "open",
+    ].includes(s)
+  ) {
+    return "warning";
+  }
+  if (
+    [
+      "overdue",
+      "mismatch",
+      "quantity_mismatch",
+      "rejected",
+      "failed",
+      "blocked",
+      "flagged_duplicate",
+      "unresolved",
+      "validation_failed",
+      "likely_duplicate",
+      "no_candidate",
+      "high",
+    ].includes(s)
+  ) {
     return "danger";
+  }
   return "info";
 }

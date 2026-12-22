@@ -13,6 +13,16 @@ from app.database.models.procurement import (
     ReconciliationRecord,
 )
 from app.database.models.rag import PolicyChunk, PolicyDocument
+from app.database.models.reconciliation import (
+    CanonicalTransaction,
+    MultiSourceReconciliationRun,
+    ReconciliationAIVerification,
+    ReconciliationAuditEvent,
+    ReconciliationDecision,
+    ReconciliationEvalRun,
+    ReconciliationException,
+    ReconciliationSourceRecord,
+)
 from app.database.models.user import User
 from app.database.models.vendor import Vendor
 
@@ -38,4 +48,12 @@ __all__ = [
     "PromptVersion",
     "EvaluationRun",
     "EvaluationCaseResult",
+    "MultiSourceReconciliationRun",
+    "ReconciliationSourceRecord",
+    "CanonicalTransaction",
+    "ReconciliationDecision",
+    "ReconciliationException",
+    "ReconciliationAIVerification",
+    "ReconciliationAuditEvent",
+    "ReconciliationEvalRun",
 ]

@@ -14,6 +14,7 @@ from app.api.routes import (
     invoices,
     payments,
     policies,
+    reconciliation,
     settings_routes,
     vendors,
     voice,
@@ -93,6 +94,9 @@ def create_app() -> FastAPI:
 
     # Configuration
     app.include_router(settings_routes.router)
+
+    # Multi-Source Reconciliation
+    app.include_router(reconciliation.router)
 
     # Voice AI
     app.include_router(voice.router)

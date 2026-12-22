@@ -67,6 +67,8 @@ def _deterministic_classify(user_request: str, has_uploaded_doc: bool = False) -
 
     if any(w in lower for w in ("weather", "recipe", "football", "movie", "joke", "cricket score")):
         intent = "unsupported_query"
+    elif any(w in lower for w in ("bank transaction", "reconciliation run", "reconciliation proposal", "superseded", "competing candidate", "unresolved transaction", "amount mismatch", "reconciliation exception")):
+        intent = "multi_source_reconciliation_query"
     elif has_uploaded_doc or any(w in lower for w in ("reconcile", "match", "purchase order", "goods receipt", "3-way", "three-way")):
         intent = "three_way_reconciliation"
     elif any(w in lower for w in ("approve payment", "pay invoice", "execute payment", "release payment", "make payment")):
@@ -117,6 +119,11 @@ def _plan_for_intent(intent: str) -> tuple[list[str], list[str]]:
         return (
             ["Retrieve invoice, PO & goods receipts", "Run deterministic 3-way reconciliation & duplicate check"],
             ["research", "invoice"],
+        )
+    if intent == "multi_source_reconciliation_query":
+        return (
+            ["Query multi-source reconciliation runs, canonical transactions, exceptions & superseded proposals"],
+            ["finance"],
         )
     if intent == "payment_approval":
         return (
@@ -308,6 +315,42 @@ def _build_deterministic_summary(state: FinVoiceState) -> str:
         lines.append(rec["summary"])
         for disc in rec.get("discrepancies", []):
             lines.append(f"- [{disc.get('severity', 'info').upper()}] {disc.get('message')}")
+
+    if "multi_source_reconciliation" in calcs:
+        msr = calcs["multi_source_reconciliation"]
+        run_info = msr.get("run")
+        if run_info:
+            lines.append(
+                f"Latest Reconciliation Run (**{run_info['name']}**, mode={run_info['source_mode']}): "
+                f"**{run_info['total_records']}** source records | Exact: {run_info['exact_matches']}, "
+                f"Fuzzy: {run_info['fuzzy_matches']}, AI: {run_info['ai_matches']}, "
+                f"Exceptions: {run_info['exceptions_count']}, Superseded: {run_info['superseded_count']}."
+            )
+            lines.append(
+                f"Canonical Value: **{run_info['total_canonical_value']}** "
+                f"(Matched: {run_info['matched_canonical_value']}, Unresolved: {run_info['unresolved_canonical_value']})."
+            )
+        else:
+            lines.append("No multi-source reconciliation runs have been executed yet.")
+        if msr.get("unresolved_transactions"):
+            lines.append(f"Unresolved canonical transactions ({len(msr['unresolved_transactions'])}):")
+            for tx in msr["unresolved_transactions"][:6]:
+                lines.append(
+                    f"- **{tx['canonical_key']}** ({tx['counterparty']}): {tx['currency']} {tx['canonical_amount']} "
+                    f"on {tx['transaction_date']} ({tx.get('exception_reason') or tx['reconciliation_status']})"
+                )
+        if msr.get("exceptions"):
+            lines.append(f"Reconciliation exceptions ({len(msr['exceptions'])}):")
+            for ex in msr["exceptions"][:6]:
+                lines.append(
+                    f"- [{ex['reason_code']}] **{ex['record_key']}** ({ex['counterparty']}, {ex['currency']} {ex['amount']}): {ex['explanation']}"
+                )
+        if msr.get("superseded"):
+            lines.append(f"Competing / Superseded proposals ({len(msr['superseded'])}):")
+            for sp in msr["superseded"][:5]:
+                lines.append(
+                    f"- **{sp['record_key']}** superseded by `{sp.get('winning_candidate')}`: {sp['rationale']}"
+                )
 
     if "policy_passages" in retrieved:
         passages = retrieved["policy_passages"]

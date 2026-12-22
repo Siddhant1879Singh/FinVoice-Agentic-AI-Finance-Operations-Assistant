@@ -94,6 +94,58 @@ def run_finance_agent(state: FinVoiceState, db: Session) -> dict[str, Any]:
             if sum_res.success and sum_res.data:
                 calculations["financial_summary"] = sum_res.data
 
+        if intent == "multi_source_reconciliation_query":
+            msr_data: dict[str, Any] = {}
+            run_res = tool_registry.execute(
+                db,
+                "finance_agent",
+                "get_latest_reconciliation_summary",
+                {},
+                context=ctx,
+                execution_id=exec_row.id,
+            )
+            tool_logs.append(run_res.model_dump())
+            if run_res.success and run_res.data:
+                msr_data["run"] = run_res.data.get("run")
+
+            unres_res = tool_registry.execute(
+                db,
+                "finance_agent",
+                "query_canonical_transactions",
+                {"status": "UNRESOLVED", "limit": 10},
+                context=ctx,
+                execution_id=exec_row.id,
+            )
+            tool_logs.append(unres_res.model_dump())
+            if unres_res.success and unres_res.data:
+                msr_data["unresolved_transactions"] = unres_res.data.get("transactions", [])
+
+            exc_res = tool_registry.execute(
+                db,
+                "finance_agent",
+                "query_reconciliation_exceptions",
+                {"limit": 10},
+                context=ctx,
+                execution_id=exec_row.id,
+            )
+            tool_logs.append(exc_res.model_dump())
+            if exc_res.success and exc_res.data:
+                msr_data["exceptions"] = exc_res.data.get("exceptions", [])
+
+            sup_res = tool_registry.execute(
+                db,
+                "finance_agent",
+                "query_superseded_proposals",
+                {"limit": 10},
+                context=ctx,
+                execution_id=exec_row.id,
+            )
+            tool_logs.append(sup_res.model_dump())
+            if sup_res.success and sup_res.data:
+                msr_data["superseded"] = sup_res.data.get("proposals", [])
+
+            calculations["multi_source_reconciliation"] = msr_data
+
         if not calculations and intent in {"invoice_lookup", "general_query"}:
             bal_res = tool_registry.execute(
                 db,

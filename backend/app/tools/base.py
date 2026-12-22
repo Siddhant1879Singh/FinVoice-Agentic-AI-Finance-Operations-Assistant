@@ -24,6 +24,10 @@ AGENT_TOOL_PERMISSIONS: dict[str, set[str]] = {
         "search_purchase_orders",
         "get_goods_receipts",
         "search_finance_policies",
+        "get_latest_reconciliation_summary",
+        "query_canonical_transactions",
+        "query_reconciliation_exceptions",
+        "query_superseded_proposals",
     },
     "finance_agent": {
         "calculate_outstanding_balance",
@@ -32,6 +36,10 @@ AGENT_TOOL_PERMISSIONS: dict[str, set[str]] = {
         "generate_financial_summary",
         "get_payment_history",
         "get_invoice_details",
+        "get_latest_reconciliation_summary",
+        "query_canonical_transactions",
+        "query_reconciliation_exceptions",
+        "query_superseded_proposals",
     },
     "compliance_agent": {
         "get_invoice_details",
@@ -53,6 +61,11 @@ AGENT_TOOL_PERMISSIONS: dict[str, set[str]] = {
         "get_goods_receipts",
         "get_invoice_details",
         "record_audit_event",
+        "get_latest_reconciliation_summary",
+        "query_canonical_transactions",
+        "query_reconciliation_exceptions",
+        "query_superseded_proposals",
+        "run_multi_source_reconciliation",
     },
     "system": {
         "search_invoices",
@@ -72,6 +85,11 @@ AGENT_TOOL_PERMISSIONS: dict[str, set[str]] = {
         "send_email",
         "request_approval",
         "record_audit_event",
+        "get_latest_reconciliation_summary",
+        "query_canonical_transactions",
+        "query_reconciliation_exceptions",
+        "query_superseded_proposals",
+        "run_multi_source_reconciliation",
     },
 }
 

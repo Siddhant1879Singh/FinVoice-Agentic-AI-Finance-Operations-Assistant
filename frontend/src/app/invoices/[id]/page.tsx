@@ -16,15 +16,24 @@ function InvoiceDetailContent() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const invoiceId = params?.id;
+
   const loadDetail = useCallback(async () => {
-    if (!params?.id) return;
-    const data = await apiFetch<InvoiceDetailResponse>(`/api/invoices/${params.id}`);
+    if (!invoiceId) return;
+    const data = await apiFetch<InvoiceDetailResponse>(`/api/invoices/${invoiceId}`);
     setInvoice(data);
-  }, [params?.id]);
+  }, [invoiceId]);
 
   useEffect(() => {
-    void loadDetail();
-  }, [loadDetail]);
+    if (!invoiceId) return;
+    let active = true;
+    apiFetch<InvoiceDetailResponse>(`/api/invoices/${invoiceId}`).then((data) => {
+      if (active) setInvoice(data);
+    });
+    return () => {
+      active = false;
+    };
+  }, [invoiceId]);
 
   async function handleReconcile() {
     if (!invoice) return;

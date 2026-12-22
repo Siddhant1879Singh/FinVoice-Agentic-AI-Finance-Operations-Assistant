@@ -38,8 +38,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void refreshUser();
-  }, [refreshUser]);
+    let active = true;
+    const token = getStoredToken();
+    if (!token) {
+      Promise.resolve().then(() => {
+        if (active) {
+          setUser(null);
+          setLoading(false);
+        }
+      });
+      return () => {
+        active = false;
+      };
+    }
+    apiFetch<User>("/api/auth/me")
+      .then((me) => {
+        if (active) setUser(me);
+      })
+      .catch(() => {
+        setStoredToken(null);
+        if (active) setUser(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const login = useCallback(async (email: string, password: string) => {
     const res = await apiFetch<AuthTokenResponse>("/api/auth/login", {

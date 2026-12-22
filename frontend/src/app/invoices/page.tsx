@@ -34,8 +34,25 @@ export default function InvoicesPage() {
   }, [page, search, statusFilter]);
 
   useEffect(() => {
-    void loadInvoices();
-  }, [loadInvoices]);
+    let active = true;
+    const params = new URLSearchParams({ page: String(page), page_size: "15" });
+    if (search.trim()) params.set("search", search.trim());
+    if (statusFilter) params.set("status", statusFilter);
+    apiFetch<PaginatedInvoicesResponse>(`/api/invoices?${params.toString()}`)
+      .then((res) => {
+        if (active) {
+          setInvoices(res.items);
+          setTotal(res.meta.total);
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [page, search, statusFilter]);
 
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];

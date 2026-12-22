@@ -1,0 +1,51 @@
+"""Unified Multi-Source Reconciliation Engine for FinVoice 2.0."""
+
+from app.reconciliation.config import ReconciliationConfig, get_reconciliation_config, reset_reconciliation_config
+from app.reconciliation.pipeline import ReconciliationPipeline
+from app.reconciliation.schemas import (
+    AuditEntry,
+    AuditTrail,
+    CandidatePair,
+    CanonicalTransactionGroup,
+    Decision,
+    EvaluationMetrics,
+    ExceptionReason,
+    FeatureScores,
+    HumanEscalationItem,
+    MatchProposal,
+    MatchStage,
+    NormalizedRecord,
+    PipelineResult,
+    RecordStatus,
+    ResolutionStatus,
+    ReviewStatus,
+    SourceType,
+    TransactionDirection,
+    ValidationResult,
+)
+
+__all__ = [
+    "ReconciliationConfig",
+    "get_reconciliation_config",
+    "reset_reconciliation_config",
+    "ReconciliationPipeline",
+    "AuditEntry",
+    "AuditTrail",
+    "CandidatePair",
+    "CanonicalTransactionGroup",
+    "Decision",
+    "EvaluationMetrics",
+    "ExceptionReason",
+    "FeatureScores",
+    "HumanEscalationItem",
+    "MatchProposal",
+    "MatchStage",
+    "NormalizedRecord",
+    "PipelineResult",
+    "RecordStatus",
+    "ResolutionStatus",
+    "ReviewStatus",
+    "SourceType",
+    "TransactionDirection",
+    "ValidationResult",
+]

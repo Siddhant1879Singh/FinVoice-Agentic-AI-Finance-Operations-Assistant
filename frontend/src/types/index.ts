@@ -135,6 +135,31 @@ export interface ChatResponse {
   tool_execution_logs: Array<Record<string, unknown>>;
 }
 
+export interface OverviewReconciliationSummary {
+  has_run: boolean;
+  latest_run_id?: string | null;
+  latest_run_name?: string | null;
+  ledger_records: number;
+  bank_transactions: number;
+  invoice_records: number;
+  reconciled_transactions: number;
+  unmatched_transactions: number;
+  pending_exceptions: number;
+  total_canonical_value: string;
+  matched_canonical_value: string;
+  unresolved_canonical_value: string;
+  reconciliation_success_rate: number;
+  processing_time_ms: number;
+  match_stage_distribution: Array<{ stage: string; count: number }>;
+  exception_breakdown: Array<{ reason: string; count: number }>;
+  ai_stats: {
+    provider_mode: string;
+    model: string;
+    ai_matches: number;
+    estimated_cost_usd: number;
+  };
+}
+
 export interface OverviewAnalytics {
   total_invoices: number;
   pending_approvals: number;
@@ -143,6 +168,7 @@ export interface OverviewAnalytics {
   payments_this_month_by_currency: Record<string, string>;
   status_distribution: Array<{ status: string; count: number }>;
   outstanding_by_vendor: Array<{ vendor_name: string; currency: string; outstanding: number }>;
+  reconciliation?: OverviewReconciliationSummary;
   recent_activity: Array<{
     id: string;
     action: string;
@@ -151,6 +177,136 @@ export interface OverviewAnalytics {
     timestamp: string;
     details: Record<string, unknown>;
   }>;
+}
+
+export interface ReconciliationRunSummary {
+  id: string;
+  name: string;
+  source_mode: string;
+  status: string;
+  idempotent_hit?: boolean;
+  ai_provider_mode: string;
+  ai_model: string;
+  processing_time_ms: number;
+  total_records: number;
+  exact_matches: number;
+  fuzzy_matches: number;
+  ai_matches: number;
+  exceptions_count: number;
+  superseded_count: number;
+  total_source_value: string;
+  total_canonical_value: string;
+  matched_canonical_value: string;
+  unresolved_canonical_value: string;
+  duplicate_value: string;
+  ai_estimated_cost_usd: number;
+  summary_json?: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface CanonicalTransactionItem {
+  id: string;
+  run_id: string;
+  canonical_key: string;
+  counterparty: string;
+  canonical_entity?: string | null;
+  transaction_date: string;
+  canonical_amount: string;
+  currency: string;
+  reconciliation_status: "FULLY_RECONCILED" | "PARTIALLY_RECONCILED" | "UNRESOLVED" | string;
+  match_stage: string;
+  confidence: number;
+  validation_passed: boolean;
+  is_duplicate: boolean;
+  exception_reason?: string | null;
+  ledger_record_ids: string[];
+  bank_record_ids: string[];
+  invoice_record_ids: string[];
+  source_record_keys: string[];
+}
+
+export interface ReconciliationExceptionItem {
+  id: string;
+  run_id: string;
+  exception_code: string;
+  record_key: string;
+  source_type: string;
+  record_date: string;
+  amount: string;
+  currency: string;
+  counterparty: string;
+  reason_code: string;
+  severity: string;
+  confidence: number;
+  explanation: string;
+  evidence: string[];
+  closest_candidates: Array<{
+    record_id: string;
+    source: string;
+    score: number;
+    counterparty: string;
+    amount: string;
+    currency: string;
+    date: string;
+  }>;
+  failed_validation_checks: string[];
+  suggested_action: string;
+  review_status: "OPEN" | "IN_REVIEW" | "RESOLVED" | "DISMISSED" | string;
+  reviewer_id?: string | null;
+  reviewer_note?: string | null;
+  resolved_at?: string | null;
+  created_at: string;
+}
+
+export interface ReconciliationAnalyticsResponse {
+  live_operational: {
+    total_runs: number;
+    latest_run: ReconciliationRunSummary | null;
+    run_history: Array<{
+      id: string;
+      name: string;
+      source_mode: string;
+      total_records: number;
+      exact_matches: number;
+      fuzzy_matches: number;
+      ai_matches: number;
+      exceptions_count: number;
+      superseded_count: number;
+      total_canonical_value: number;
+      matched_canonical_value: number;
+      unresolved_canonical_value: number;
+      processing_time_ms: number;
+      ai_estimated_cost_usd: number;
+      created_at: string;
+    }>;
+  };
+  offline_evaluation: {
+    total_eval_runs: number;
+    latest_benchmark: {
+      id: string;
+      name: string;
+      seed: number;
+      num_transactions: number;
+      is_synthetic: boolean;
+      metrics: Record<string, unknown>;
+      created_at: string;
+    } | null;
+    history: Array<{
+      id: string;
+      name: string;
+      seed: number;
+      is_synthetic: boolean;
+      precision: number;
+      recall: number;
+      f1_score: number;
+      candidate_recall: number;
+      exact_match_coverage: number;
+      duplicate_escape_rate: number;
+      critical_error_rate: number;
+      silent_drop_count: number;
+      created_at: string;
+    }>;
+  };
 }
 
 export interface VoiceSessionResponse {

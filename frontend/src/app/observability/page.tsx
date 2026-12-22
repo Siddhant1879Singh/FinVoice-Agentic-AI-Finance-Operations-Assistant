@@ -53,8 +53,20 @@ export default function ObservabilityPage() {
   }, []);
 
   useEffect(() => {
-    void loadAll();
-  }, [loadAll]);
+    let active = true;
+    Promise.all([
+      apiFetch<ObservabilityData>("/api/analytics/observability"),
+      apiFetch<{ runs: EvalRun[] }>("/api/evaluation/runs"),
+    ]).then(([o, e]) => {
+      if (active) {
+        setObs(o);
+        setEvalRuns(e.runs);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleRunBenchmark() {
     setRunningEval(true);
