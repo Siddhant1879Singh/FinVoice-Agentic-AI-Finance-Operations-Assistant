@@ -126,6 +126,7 @@ def test_production_settings_reject_insecure_defaults():
             app_env="production",
             secret_key="finvoice-dev-secret-key-change-in-production-32chars",
             database_url="postgresql+psycopg://user:pass@ep-test-pooler.us-east-2.aws.neon.tech/neondb",
+            allow_ephemeral_storage=True,
         )
 
     with pytest.raises(ValidationError, match="CORS_ORIGINS"):
@@ -134,6 +135,7 @@ def test_production_settings_reject_insecure_defaults():
             secret_key="a-strong-random-production-secret-key-over-32-chars",
             cors_origins="*",
             database_url="postgresql+psycopg://user:pass@ep-test-pooler.us-east-2.aws.neon.tech/neondb",
+            allow_ephemeral_storage=True,
         )
 
     with pytest.raises(ValidationError, match="SQLite"):
@@ -142,6 +144,26 @@ def test_production_settings_reject_insecure_defaults():
             secret_key="a-strong-random-production-secret-key-over-32-chars",
             cors_origins="https://finvoice.vercel.app",
             database_url="sqlite:///./finvoice_dev.db",
+            allow_ephemeral_storage=True,
+        )
+
+    with pytest.raises(ValidationError, match="STORAGE_PROVIDER"):
+        Settings(
+            app_env="production",
+            secret_key="a-strong-random-production-secret-key-over-32-chars",
+            cors_origins="https://finvoice.vercel.app",
+            database_url="postgresql+psycopg://user:pass@ep-test-pooler.us-east-2.aws.neon.tech/neondb",
+            storage_provider="local",
+            allow_ephemeral_storage=False,
+        )
+
+    with pytest.raises(ValidationError, match="R2_ENDPOINT_URL"):
+        Settings(
+            app_env="production",
+            secret_key="a-strong-random-production-secret-key-over-32-chars",
+            cors_origins="https://finvoice.vercel.app",
+            database_url="postgresql+psycopg://user:pass@ep-test-pooler.us-east-2.aws.neon.tech/neondb",
+            storage_provider="r2",
         )
 
 
@@ -152,6 +174,7 @@ def test_neon_database_url_normalization_and_alembic_unpooled():
         cors_origins="https://finvoice.vercel.app",
         database_url="postgres://u:p@ep-cool-pooler.us-east-2.aws.neon.tech/neondb",
         database_url_unpooled="postgresql://u:p@ep-cool.us-east-2.aws.neon.tech/neondb",
+        allow_ephemeral_storage=True,
     )
     assert s.database_url == "postgresql+psycopg://u:p@ep-cool-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require"
     assert s.alembic_database_url == "postgresql+psycopg://u:p@ep-cool.us-east-2.aws.neon.tech/neondb?sslmode=require"
@@ -166,6 +189,7 @@ def test_health_and_readiness_endpoints(client):
     assert r_ready.status_code == 200
     assert r_ready.json()["status"] == "ready"
     assert r_ready.json()["database"] == "ok"
+    assert r_ready.json()["storage"]["status"] == "ok"
 
 
 def test_indexed_candidate_generation_scales_cleanly():

@@ -35,6 +35,17 @@ services:
         sync: false
       - key: OPENAI_MODEL
         value: gpt-4o-mini
+      # Durable Object Storage: Cloudflare R2 (required in production unless ALLOW_EPHEMERAL_STORAGE=true)
+      - key: STORAGE_PROVIDER
+        value: r2
+      - key: R2_ENDPOINT_URL
+        sync: false
+      - key: R2_BUCKET_NAME
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
       # Optional: Redis (leave unset to use built-in in-memory cache/rate-limit fallback)
       - key: REDIS_URL
         sync: false

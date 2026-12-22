@@ -10,12 +10,14 @@ import numpy as np
 
 from app.core.config import get_settings
 from app.rag.embeddings import EMBEDDING_DIM, get_embedding_service
+from app.services.storage import get_storage_provider
 
 
 class FaissVectorStore:
-    """Thread-safe FAISS IndexFlatIP store with persisted chunk metadata."""
+    """Thread-safe FAISS IndexFlatIP store with persisted chunk metadata (local + durable object storage)."""
 
     def __init__(self, index_dir: str | None = None):
+        self._custom_dir = index_dir is not None
         self.index_dir = Path(index_dir or get_settings().vector_index_dir)
         self.index_dir.mkdir(parents=True, exist_ok=True)
         self.index_path = self.index_dir / "policies.faiss"
@@ -26,6 +28,15 @@ class FaissVectorStore:
         self._load()
 
     def _load(self) -> None:
+        if not self._custom_dir and (not self.index_path.exists() or not self.meta_path.exists()):
+            try:
+                storage = get_storage_provider()
+                if storage.exists("faiss_index/policies.faiss") and storage.exists("faiss_index/policies_meta.json"):
+                    self.index_path.write_bytes(storage.read("faiss_index/policies.faiss"))
+                    self.meta_path.write_bytes(storage.read("faiss_index/policies_meta.json"))
+            except Exception:
+                pass
+
         if self.index_path.exists() and self.meta_path.exists():
             try:
                 self.index = faiss.read_index(str(self.index_path))
@@ -36,7 +47,15 @@ class FaissVectorStore:
 
     def _save(self) -> None:
         faiss.write_index(self.index, str(self.index_path))
-        self.meta_path.write_text(json.dumps(self.metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+        meta_bytes = json.dumps(self.metadata, ensure_ascii=False, indent=2).encode("utf-8")
+        self.meta_path.write_bytes(meta_bytes)
+        if not self._custom_dir:
+            try:
+                storage = get_storage_provider()
+                storage.save("faiss_index/policies.faiss", self.index_path.read_bytes())
+                storage.save("faiss_index/policies_meta.json", meta_bytes, content_type="application/json")
+            except Exception:
+                pass
 
     def add_chunks(self, chunk_records: list[dict[str, Any]]) -> int:
         if not chunk_records:

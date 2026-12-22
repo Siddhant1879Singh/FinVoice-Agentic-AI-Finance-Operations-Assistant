@@ -119,6 +119,14 @@ npm run dev
 docker compose -f infra/docker-compose.yml up --build
 ```
 
+### Cloud Deployment (Neon + Cloudflare R2 + Render + Vercel)
+- **Database**: Neon PostgreSQL (`DATABASE_URL` pooled + `DATABASE_URL_UNPOOLED` for Alembic)
+- **Object Storage**: Cloudflare R2 (`STORAGE_PROVIDER=r2`, private bucket for invoices, policies & FAISS index)
+- **Backend**: Render Docker Web Service (`render.yaml`, `/ready` healthcheck, `alembic upgrade head` pre-deploy)
+- **Frontend**: Vercel (`frontend/` root directory, `NEXT_PUBLIC_API_URL`)
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md), and [docs/PRODUCTION_READINESS_REPORT.md](docs/PRODUCTION_READINESS_REPORT.md) for exact setup steps.
+
 ### Automated Tests & Frontend Checks
 ```powershell
 cd backend

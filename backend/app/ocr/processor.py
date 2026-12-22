@@ -13,6 +13,7 @@ from app.core.config import get_settings
 from app.core.errors import FinVoiceError
 from app.database.models import AuditLog, Invoice, InvoiceLineItem, Vendor
 from app.ocr.extractor import ExtractedInvoiceSchema, extract_invoice_from_bytes
+from app.services.storage import build_object_key, get_storage_provider, sanitize_filename
 from app.tools.procurement_tools import run_three_way_reconciliation
 
 ALLOWED_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".txt"}
@@ -44,18 +45,32 @@ def process_uploaded_invoice(
             status_code=413,
         )
 
-    target_dir = Path(upload_dir or settings.upload_dir)
-    target_dir.mkdir(parents=True, exist_ok=True)
-    safe_name = f"{uuid.uuid4().hex}_{Path(filename).name}"
-    saved_path = target_dir / safe_name
-    saved_path.write_bytes(file_bytes)
+    content_type_map = {
+        ".pdf": "application/pdf",
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".webp": "image/webp",
+        ".txt": "text/plain",
+    }
+    if upload_dir is not None:
+        target_dir = Path(upload_dir)
+        target_dir.mkdir(parents=True, exist_ok=True)
+        safe_name = f"{uuid.uuid4().hex}_{sanitize_filename(filename)}"
+        saved_path = target_dir / safe_name
+        saved_path.write_bytes(file_bytes)
+        storage_ref = str(saved_path)
+    else:
+        storage = get_storage_provider()
+        object_key = build_object_key("uploads", filename)
+        storage_ref = storage.save(object_key, file_bytes, content_type=content_type_map.get(ext, "application/octet-stream"))
 
     extracted: ExtractedInvoiceSchema = extract_invoice_from_bytes(file_bytes, filename)
 
     if extracted.quality_status == "low_quality" or extracted.missing_fields:
         return {
             "status": "needs_review",
-            "saved_path": str(saved_path),
+            "saved_path": storage_ref,
             "extracted": extracted.model_dump(mode="json"),
             "invoice_id": None,
             "reconciliation": None,
@@ -72,7 +87,7 @@ def process_uploaded_invoice(
     if not vendor:
         return {
             "status": "needs_review",
-            "saved_path": str(saved_path),
+            "saved_path": storage_ref,
             "extracted": extracted.model_dump(mode="json"),
             "invoice_id": None,
             "reconciliation": None,
@@ -95,7 +110,7 @@ def process_uploaded_invoice(
         status="pending",
         reconciliation_status="unreconciled",
         po_number=extracted.po_number,
-        document_path=str(saved_path),
+        document_path=storage_ref,
         notes=f"Uploaded via OCR pipeline (confidence {extracted.ocr_confidence:.2f})",
     )
     for li in extracted.line_items:

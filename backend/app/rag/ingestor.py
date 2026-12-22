@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.agents.prompts.registry import PROMPT_INJECTION_PATTERNS
 from app.database.models import PolicyChunk, PolicyDocument
 from app.rag.vector_store import get_vector_store
+from app.services.storage import get_storage_provider, sanitize_filename
 
 DEFAULT_FINANCE_POLICIES = [
     {
@@ -174,6 +175,13 @@ def ingest_policy_document(
     )
     db.add(doc)
     db.flush()
+
+    try:
+        storage = get_storage_provider()
+        policy_key = f"policies/{doc.id}_{sanitize_filename(filename)}"
+        storage.save(policy_key, file_bytes)
+    except Exception:
+        pass
 
     vector_records: list[dict[str, Any]] = []
     for idx, ch in enumerate(parsed_chunks):

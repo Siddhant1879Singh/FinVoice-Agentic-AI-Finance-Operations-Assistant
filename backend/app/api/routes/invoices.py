@@ -2,8 +2,11 @@
 
 from datetime import date
 from decimal import Decimal
+import io
+from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import StreamingResponse
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload
 
@@ -14,6 +17,7 @@ from app.database.session import get_db
 from app.ocr.processor import process_uploaded_invoice
 from app.schemas.finance import InvoiceDetailResponse, InvoiceListItem, PaginatedInvoicesResponse, PaginatedMeta
 from app.services.finance_utils import compute_invoice_financials
+from app.services.storage import get_storage_provider, sanitize_filename
 from app.tools.procurement_tools import run_three_way_reconciliation
 
 router = APIRouter(prefix="/api/invoices", tags=["Invoices"])
@@ -159,4 +163,35 @@ def get_invoice(
         line_items=inv.line_items,
         payments=inv.payments,
         reconciliations=inv.reconciliations,
+    )
+
+
+@router.get("/{invoice_id}/document")
+def download_invoice_document(
+    invoice_id: str,
+    db: Session = Depends(get_db),
+    _current_user: User = Depends(get_current_user),
+):
+    """Download the stored invoice document from durable object storage or local disk."""
+    inv = db.scalar(select(Invoice).where(or_(Invoice.id == invoice_id, Invoice.invoice_number == invoice_id)))
+    if not inv:
+        raise ResourceNotFoundError("Invoice", invoice_id)
+    if not inv.document_path:
+        raise HTTPException(status_code=404, detail="No document is attached to this invoice.")
+
+    doc_ref = inv.document_path
+    try:
+        if Path(doc_ref).is_file():
+            content = Path(doc_ref).read_bytes()
+        else:
+            content = get_storage_provider().read(doc_ref)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Stored invoice document could not be found.") from exc
+
+    filename = sanitize_filename(Path(doc_ref).name)
+    media_type = "application/pdf" if filename.lower().endswith(".pdf") else "application/octet-stream"
+    return StreamingResponse(
+        io.BytesIO(content),
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

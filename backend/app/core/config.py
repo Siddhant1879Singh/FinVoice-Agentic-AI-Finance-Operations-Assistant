@@ -61,6 +61,15 @@ class Settings(BaseSettings):
     policy_dir: str = "./storage/policies"
     max_upload_size_mb: int = 15
 
+    # Durable Object Storage (Cloudflare R2 S3-compatible)
+    storage_provider: Literal["local", "r2"] = "local"
+    allow_ephemeral_storage: bool = False
+    r2_endpoint_url: str | None = None
+    r2_bucket_name: str | None = None
+    r2_access_key_id: str | None = None
+    r2_secret_access_key: str | None = None
+    r2_presigned_url_expiry_seconds: int = 300
+
     # Voice AI & LiveKit
     livekit_url: str = "ws://localhost:7880"
     livekit_api_key: str | None = None
@@ -78,7 +87,18 @@ class Settings(BaseSettings):
     auto_approve_limit_usd: float = 0.0
     approval_expiry_hours: int = 24
 
-    @field_validator("openai_api_key", "google_api_key", "livekit_api_key", "livekit_api_secret", "database_url_unpooled", mode="before")
+    @field_validator(
+        "openai_api_key",
+        "google_api_key",
+        "livekit_api_key",
+        "livekit_api_secret",
+        "database_url_unpooled",
+        "r2_endpoint_url",
+        "r2_bucket_name",
+        "r2_access_key_id",
+        "r2_secret_access_key",
+        mode="before",
+    )
     @classmethod
     def _empty_to_none(cls, value: str | None) -> str | None:
         if isinstance(value, str) and not value.strip():
@@ -117,6 +137,25 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "DATABASE_URL cannot use SQLite when APP_ENV=production. Provide a Neon/PostgreSQL URL."
                 )
+            if not self.allow_ephemeral_storage:
+                if self.storage_provider != "r2":
+                    raise ValueError(
+                        "STORAGE_PROVIDER must be 'r2' in production (or set ALLOW_EPHEMERAL_STORAGE=true explicitly)."
+                    )
+                missing_r2 = [
+                    k
+                    for k, v in (
+                        ("R2_ENDPOINT_URL", self.r2_endpoint_url),
+                        ("R2_BUCKET_NAME", self.r2_bucket_name),
+                        ("R2_ACCESS_KEY_ID", self.r2_access_key_id),
+                        ("R2_SECRET_ACCESS_KEY", self.r2_secret_access_key),
+                    )
+                    if not v
+                ]
+                if missing_r2:
+                    raise ValueError(
+                        f"Missing required Cloudflare R2 configuration for production: {', '.join(missing_r2)}"
+                    )
         return self
 
     @property

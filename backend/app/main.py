@@ -28,6 +28,7 @@ from app.core.redis_client import get_cache_client
 from app.database.base import Base
 from app.database.seed import seed_database
 from app.database.session import SessionLocal, engine
+from app.services.storage import get_storage_provider
 
 settings = get_settings()
 configure_logging("DEBUG" if settings.debug else "INFO")
@@ -89,12 +90,18 @@ def create_app() -> FastAPI:
                 db_ok = True
         except Exception as exc:
             logger.warning("Readiness DB check failed: %s", exc)
+
+        storage_info = get_storage_provider().health_check()
+        storage_ok = storage_info.get("status") == "ok"
+        all_ok = db_ok and storage_ok
+
         payload = {
-            "status": "ready" if db_ok else "not_ready",
+            "status": "ready" if all_ok else "not_ready",
             "database": "ok" if db_ok else "unavailable",
+            "storage": storage_info,
             "redis_connected": cache.is_redis_connected,
         }
-        if not db_ok:
+        if not all_ok:
             return JSONResponse(status_code=503, content=payload)
         return payload
 
