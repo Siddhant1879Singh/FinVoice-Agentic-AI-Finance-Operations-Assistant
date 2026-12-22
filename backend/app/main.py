@@ -4,6 +4,8 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
 
 from app.api.routes import (
     analytics,
@@ -35,11 +37,13 @@ logger = get_logger(__name__)
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     settings.ensure_storage_dirs()
-    Base.metadata.create_all(bind=engine)
     if settings.app_env in ("development", "test"):
+        Base.metadata.create_all(bind=engine)
         with SessionLocal() as db:
             summary = seed_database(db)
             logger.info("Startup seed check: %s", summary)
+    else:
+        logger.info("Starting FinVoice in %s mode (run Alembic migrations before startup).", settings.app_env)
     yield
 
 
@@ -70,10 +74,29 @@ def create_app() -> FastAPI:
         return {
             "status": "healthy",
             "app": settings.app_name,
-            "version": "1.0.0",
+            "version": "2.0.0",
             "environment": settings.app_env,
             "redis_connected": cache.is_redis_connected,
         }
+
+    @app.get("/ready", tags=["System"])
+    def readiness_check():
+        cache = get_cache_client()
+        db_ok = False
+        try:
+            with engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+                db_ok = True
+        except Exception as exc:
+            logger.warning("Readiness DB check failed: %s", exc)
+        payload = {
+            "status": "ready" if db_ok else "not_ready",
+            "database": "ok" if db_ok else "unavailable",
+            "redis_connected": cache.is_redis_connected,
+        }
+        if not db_ok:
+            return JSONResponse(status_code=503, content=payload)
+        return payload
 
     # Core financial operations
     app.include_router(auth.router)

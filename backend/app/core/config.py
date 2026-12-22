@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -83,6 +83,19 @@ class Settings(BaseSettings):
         if isinstance(value, str) and not value.strip():
             return None
         return value
+
+    @model_validator(mode="after")
+    def _enforce_production_safety(self) -> "Settings":
+        if self.app_env == "production":
+            if self.secret_key == "finvoice-dev-secret-key-change-in-production-32chars":
+                raise ValueError(
+                    "SECRET_KEY must be overridden with a strong random secret when APP_ENV=production."
+                )
+            if "*" in self.cors_origin_list:
+                raise ValueError(
+                    "CORS_ORIGINS cannot contain '*' when APP_ENV=production."
+                )
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

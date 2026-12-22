@@ -100,12 +100,12 @@ export default function ApprovalsPage() {
               <Card key={app.id}>
                 <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <ShieldAlert className="h-5 w-5 text-amber-400" />
+                    <ShieldAlert className="h-5 w-5 text-[#B45309]" />
                     <div>
                       <CardTitle className="text-sm">
                         {app.operation_type.toUpperCase()} — {app.resource_type} ({app.resource_id})
                       </CardTitle>
-                      <div className="text-xs text-slate-400">
+                      <div className="text-xs text-[#737B75]">
                         Requested by {app.requester_name || app.requested_by} • Expires {formatDate(app.expires_at)}
                       </div>
                     </div>
@@ -113,7 +113,7 @@ export default function ApprovalsPage() {
                   <Badge tone={statusTone(app.approval_status)}>{app.approval_status}</Badge>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-3 text-xs text-slate-300">
+                  <pre className="overflow-x-auto rounded-lg border border-[#E5E7E2] bg-[#FAFAF7] p-3 text-xs text-[#202722]">
                     {JSON.stringify(app.payload, null, 2)}
                   </pre>
                   {app.approval_status === "pending" && (

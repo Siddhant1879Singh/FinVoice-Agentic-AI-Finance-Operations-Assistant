@@ -86,21 +86,21 @@ export default function InvoicesPage() {
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-white">Invoices & Three-Way Reconciliation</h1>
-            <p className="text-sm text-slate-400">
+            <h1 className="text-xl font-semibold tracking-tight text-[#202722]">Invoices &amp; Three-Way Reconciliation</h1>
+            <p className="text-xs text-[#737B75] mt-0.5">
               Search invoices, upload PDF/image bills for OCR extraction, and run deterministic PO/GRN matching.
             </p>
           </div>
 
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500 transition-colors">
-            <Upload className="h-4 w-4" />
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#166534] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#14532D] transition-colors shadow-xs">
+            <Upload className="h-3.5 w-3.5" />
             {uploading ? "Extracting OCR..." : "Upload Invoice (PDF/Image)"}
             <input type="file" accept=".pdf,.png,.jpg,.jpeg" className="hidden" onChange={handleFileUpload} disabled={uploading} />
           </label>
         </div>
 
         {banner && (
-          <div className="rounded-lg border border-blue-800/70 bg-blue-950/40 px-4 py-3 text-sm text-blue-200">
+          <div className="rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] px-4 py-3 text-xs text-[#166534]">
             {banner}
           </div>
         )}
@@ -110,7 +110,7 @@ export default function InvoicesPage() {
             <CardTitle>Invoice Ledger ({total})</CardTitle>
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative w-64">
-                <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+                <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-[#737B75]" />
                 <Input
                   value={search}
                   onChange={(e) => {
@@ -118,7 +118,7 @@ export default function InvoicesPage() {
                     setPage(1);
                   }}
                   placeholder="Invoice #, vendor, or PO..."
-                  className="pl-9"
+                  className="pl-8 text-xs"
                 />
               </div>
               <select
@@ -127,7 +127,7 @@ export default function InvoicesPage() {
                   setStatusFilter(e.target.value);
                   setPage(1);
                 }}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200"
+                className="rounded-lg border border-[#D7DBD3] bg-white px-3 py-2 text-xs text-[#202722]"
               >
                 <option value="">All Statuses</option>
                 <option value="pending">Pending</option>
@@ -135,17 +135,17 @@ export default function InvoicesPage() {
                 <option value="partially_paid">Partially Paid</option>
                 <option value="paid">Paid</option>
               </select>
-              <Button variant="outline" onClick={() => void loadInvoices()}>
-                <RefreshCw className="h-4 w-4" />
+              <Button variant="outline" onClick={() => void loadInvoices()} className="py-1.5">
+                <RefreshCw className="h-3.5 w-3.5" />
               </Button>
             </div>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-0">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-800 text-xs uppercase text-slate-400">
+              <table className="w-full text-left text-xs">
+                <thead className="border-y border-[#E5E7E2] bg-[#FAFAF7] text-[11px] font-semibold uppercase text-[#737B75]">
                   <tr>
-                    <th className="py-3 pr-4">Invoice #</th>
+                    <th className="py-3 px-4">Invoice #</th>
                     <th className="py-3 pr-4">Vendor</th>
                     <th className="py-3 pr-4">Due Date</th>
                     <th className="py-3 pr-4 text-right">Total</th>
@@ -154,33 +154,33 @@ export default function InvoicesPage() {
                     <th className="py-3 pr-4">3-Way Match</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/70">
+                <tbody className="divide-y divide-[#E5E7E2]">
                   {loading && (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-slate-500">
+                      <td colSpan={7} className="py-8 text-center text-[#737B75]">
                         Loading invoices...
                       </td>
                     </tr>
                   )}
                   {!loading &&
                     invoices.map((inv) => (
-                      <tr key={inv.id} className="hover:bg-slate-800/40">
-                        <td className="py-3 pr-4 font-mono font-medium text-blue-400">
+                      <tr key={inv.id} className="hover:bg-[#FAFAF7]">
+                        <td className="py-3 px-4 font-mono font-medium text-[#166534]">
                           <Link href={`/invoices/${inv.id}`} className="hover:underline">
                             {inv.invoice_number}
                           </Link>
                         </td>
-                        <td className="py-3 pr-4 text-slate-200">{inv.vendor_name}</td>
-                        <td className="py-3 pr-4 text-slate-400">
+                        <td className="py-3 pr-4 text-[#202722] font-medium">{inv.vendor_name}</td>
+                        <td className="py-3 pr-4 text-[#737B75]">
                           {formatDate(inv.due_date)}
                           {inv.days_overdue > 0 && (
-                            <span className="ml-2 text-xs text-rose-400">({inv.days_overdue}d overdue)</span>
+                            <span className="ml-2 text-[11px] font-medium text-[#B91C1C]">({inv.days_overdue}d overdue)</span>
                           )}
                         </td>
-                        <td className="py-3 pr-4 text-right font-mono text-slate-200">
+                        <td className="py-3 pr-4 text-right font-mono text-[#4A534C] tabular-nums">
                           {formatCurrency(inv.total_amount, inv.currency)}
                         </td>
-                        <td className="py-3 pr-4 text-right font-mono text-white">
+                        <td className="py-3 pr-4 text-right font-mono font-semibold text-[#202722] tabular-nums">
                           {formatCurrency(inv.outstanding_amount, inv.currency)}
                         </td>
                         <td className="py-3 pr-4">
@@ -195,7 +195,7 @@ export default function InvoicesPage() {
               </table>
             </div>
 
-            <div className="mt-4 flex items-center justify-between text-xs text-slate-400">
+            <div className="px-4 py-3 border-t border-[#E5E7E2] flex items-center justify-between text-xs text-[#737B75]">
               <span>
                 Page {page} of {Math.max(1, Math.ceil(total / 15))}
               </span>

@@ -9,6 +9,7 @@ websockets==14.1
 pydantic==2.10.4
 pydantic-settings==2.7.1
 email-validator==2.2.0
+pyyaml==6.0.2
 
 # Database & Migrations
 sqlalchemy==2.0.36

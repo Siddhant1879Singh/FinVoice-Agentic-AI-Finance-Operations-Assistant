@@ -27,93 +27,118 @@ class CandidateGenerator:
         max_pct_diff = Decimal(str(self.config.max_amount_pct_diff))
         max_abs_diff = Decimal(str(self.config.max_amount_abs_diff))
 
-        n = len(records)
-        for i in range(n):
-            for j in range(i + 1, n):
-                r1 = records[i]
-                r2 = records[j]
+        def _consider_pair(r1: NormalizedRecord, r2: NormalizedRecord) -> None:
+            if r1.source == r2.source:
+                return
+            if r1.currency != r2.currency:
+                msg_a = f"Currency mismatch ({r1.currency} vs {r2.currency}) with {r2.summary_key()}"
+                if msg_a not in self.blocking_miss_reasons[r1.summary_key()]:
+                    self.blocking_miss_reasons[r1.summary_key()].append(msg_a)
+                msg_b = f"Currency mismatch ({r2.currency} vs {r1.currency}) with {r1.summary_key()}"
+                if msg_b not in self.blocking_miss_reasons[r2.summary_key()]:
+                    self.blocking_miss_reasons[r2.summary_key()].append(msg_b)
+                return
 
-                if r1.source == r2.source:
-                    continue
+            pair_key = tuple(sorted([r1.summary_key(), r2.summary_key()]))
+            amount_diff = abs(r1.amount - r2.amount)
+            max_amount = max(abs(r1.amount), abs(r2.amount))
+            pct_diff = (amount_diff / max_amount) if max_amount > Decimal("0.00") else Decimal("0.00")
+            date_diff = abs((r1.date - r2.date).days)
 
-                if r1.currency != r2.currency:
+            matched_signals: list[str] = []
+
+            ref1 = (r1.reference_id or "").strip().upper()
+            ref2 = (r2.reference_id or "").strip().upper()
+            if self.config.enable_reference_blocking and ref1 and ref2:
+                if ref1 == ref2 or (len(ref1) >= 6 and (ref1 in ref2 or ref2 in ref1)):
+                    matched_signals.append("reference_match")
+
+            if (
+                self.config.enable_entity_blocking
+                and r1.canonical_entity
+                and r2.canonical_entity
+                and r1.canonical_entity == r2.canonical_entity
+                and date_diff <= max_date_days * 3
+            ):
+                matched_signals.append("canonical_entity_match")
+
+            within_amount = (pct_diff <= max_pct_diff) or (amount_diff <= max_abs_diff)
+            within_date = date_diff <= max_date_days
+            if self.config.enable_proximity_blocking and within_amount and within_date:
+                matched_signals.append("proximity_window")
+
+            if matched_signals:
+                if pair_key not in candidates_map:
+                    candidates_map[pair_key] = CandidatePair(
+                        record_a=r1,
+                        record_b=r2,
+                        score=0.0,
+                        feature_scores=FeatureScores(
+                            name_similarity=0.0,
+                            amount_proximity=max(0.0, float(Decimal("1.0") - pct_diff)),
+                            date_proximity=max(0.0, 1.0 - (date_diff / 14.0)),
+                            composite_score=0.0,
+                            amount_diff=amount_diff,
+                            date_diff_days=date_diff,
+                        ),
+                        matched_on=matched_signals,
+                        stage=MatchStage.FUZZY_DIRECT,
+                        metadata={"blocking_signals": matched_signals},
+                    )
+                else:
+                    existing = candidates_map[pair_key]
+                    for sig in matched_signals:
+                        if sig not in existing.matched_on:
+                            existing.matched_on.append(sig)
+            else:
+                if not within_date:
                     self.blocking_miss_reasons[r1.summary_key()].append(
-                        f"Currency mismatch ({r1.currency} vs {r2.currency}) with {r2.summary_key()}"
+                        f"Date lag {date_diff}d with {r2.summary_key()}"
                     )
                     self.blocking_miss_reasons[r2.summary_key()].append(
-                        f"Currency mismatch ({r2.currency} vs {r1.currency}) with {r1.summary_key()}"
+                        f"Date lag {date_diff}d with {r1.summary_key()}"
                     )
-                    continue
+                if not within_amount:
+                    self.blocking_miss_reasons[r1.summary_key()].append(
+                        f"Amount diff {amount_diff:.2f} ({float(pct_diff):.1%}) with {r2.summary_key()}"
+                    )
+                    self.blocking_miss_reasons[r2.summary_key()].append(
+                        f"Amount diff {amount_diff:.2f} ({float(pct_diff):.1%}) with {r1.summary_key()}"
+                    )
 
-                amount_diff = abs(r1.amount - r2.amount)
-                max_amount = max(r1.amount, r2.amount)
-                pct_diff = (amount_diff / max_amount) if max_amount > Decimal("0.00") else Decimal("0.00")
-                date_diff = abs((r1.date - r2.date).days)
+        # Indexed Blocking 1: Reference ID buckets
+        if self.config.enable_reference_blocking:
+            ref_buckets: dict[str, list[NormalizedRecord]] = defaultdict(list)
+            for r in records:
+                ref = (r.reference_id or "").strip().upper()
+                if ref:
+                    ref_buckets[ref].append(r)
+            for bucket in ref_buckets.values():
+                for i in range(len(bucket)):
+                    for j in range(i + 1, len(bucket)):
+                        _consider_pair(bucket[i], bucket[j])
 
-                matched_signals: list[str] = []
+        # Indexed Blocking 2: Canonical Entity buckets
+        if self.config.enable_entity_blocking:
+            entity_buckets: dict[str, list[NormalizedRecord]] = defaultdict(list)
+            for r in records:
+                if r.canonical_entity:
+                    entity_buckets[r.canonical_entity].append(r)
+            for bucket in entity_buckets.values():
+                for i in range(len(bucket)):
+                    for j in range(i + 1, len(bucket)):
+                        _consider_pair(bucket[i], bucket[j])
 
-                # 1. Reference blocking
-                ref1 = (r1.reference_id or "").strip().upper()
-                ref2 = (r2.reference_id or "").strip().upper()
-                if self.config.enable_reference_blocking and ref1 and ref2:
-                    if ref1 == ref2 or (len(ref1) >= 6 and (ref1 in ref2 or ref2 in ref1)):
-                        matched_signals.append("reference_match")
-
-                # 2. Canonical entity blocking
-                if (
-                    self.config.enable_entity_blocking
-                    and r1.canonical_entity
-                    and r2.canonical_entity
-                    and r1.canonical_entity == r2.canonical_entity
-                ):
-                    if date_diff <= max_date_days * 3:
-                        matched_signals.append("canonical_entity_match")
-
-                # 3. Proximity blocking
-                within_amount = (pct_diff <= max_pct_diff) or (amount_diff <= max_abs_diff)
-                within_date = date_diff <= max_date_days
-                if self.config.enable_proximity_blocking and within_amount and within_date:
-                    matched_signals.append("proximity_window")
-
-                if matched_signals:
-                    pair_key = tuple(sorted([r1.summary_key(), r2.summary_key()]))
-                    if pair_key not in candidates_map:
-                        candidates_map[pair_key] = CandidatePair(
-                            record_a=r1,
-                            record_b=r2,
-                            score=0.0,
-                            feature_scores=FeatureScores(
-                                name_similarity=0.0,
-                                amount_proximity=max(0.0, float(Decimal("1.0") - pct_diff)),
-                                date_proximity=max(0.0, 1.0 - (date_diff / 14.0)),
-                                composite_score=0.0,
-                                amount_diff=amount_diff,
-                                date_diff_days=date_diff,
-                            ),
-                            matched_on=matched_signals,
-                            stage=MatchStage.FUZZY_DIRECT,
-                            metadata={"blocking_signals": matched_signals},
-                        )
-                    else:
-                        existing = candidates_map[pair_key]
-                        for sig in matched_signals:
-                            if sig not in existing.matched_on:
-                                existing.matched_on.append(sig)
-                else:
-                    if not within_date:
-                        self.blocking_miss_reasons[r1.summary_key()].append(
-                            f"Date lag {date_diff}d with {r2.summary_key()}"
-                        )
-                        self.blocking_miss_reasons[r2.summary_key()].append(
-                            f"Date lag {date_diff}d with {r1.summary_key()}"
-                        )
-                    if not within_amount:
-                        self.blocking_miss_reasons[r1.summary_key()].append(
-                            f"Amount diff {amount_diff:.2f} ({float(pct_diff):.1%}) with {r2.summary_key()}"
-                        )
-                        self.blocking_miss_reasons[r2.summary_key()].append(
-                            f"Amount diff {amount_diff:.2f} ({float(pct_diff):.1%}) with {r1.summary_key()}"
-                        )
+        # Indexed Blocking 3: Date-sorted sliding window per currency (avoids O(n^2) on large datasets)
+        if self.config.enable_proximity_blocking:
+            by_date = sorted(records, key=lambda r: r.date)
+            for i in range(len(by_date)):
+                r1 = by_date[i]
+                for j in range(i + 1, len(by_date)):
+                    r2 = by_date[j]
+                    if (r2.date - r1.date).days > max_date_days:
+                        break
+                    _consider_pair(r1, r2)
 
         return list(candidates_map.values())
 

@@ -86,43 +86,43 @@ export default function ObservabilityPage() {
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-white">Agent Observability & LLM Evaluations</h1>
-            <p className="text-sm text-slate-400">
+            <h1 className="text-xl font-semibold tracking-tight text-[#202722]">Agent Observability &amp; LLM Evaluations</h1>
+            <p className="text-xs text-[#737B75] mt-0.5">
               Live LangGraph execution traces, tool latencies, and persisted benchmark evaluation runs.
             </p>
           </div>
           {user?.role === "admin" && (
-            <Button onClick={() => void handleRunBenchmark()} disabled={runningEval}>
-              <Play className="h-4 w-4" />
+            <Button onClick={() => void handleRunBenchmark()} disabled={runningEval} className="text-xs">
+              <Play className="h-3.5 w-3.5" />
               {runningEval ? "Running 10-Case Benchmark..." : "Run 10-Case Eval Benchmark"}
             </Button>
           )}
         </div>
 
         {obs && (
-          <div className="grid gap-4 sm:grid-cols-4">
+          <div className="grid gap-3.5 sm:grid-cols-4">
             <Card>
               <CardContent className="p-4">
-                <div className="text-xs text-slate-400">Agent Executions</div>
-                <div className="mt-1 text-2xl font-bold text-white">{obs.summary.total_agent_executions}</div>
+                <div className="text-[11px] font-medium text-[#737B75]">AGENT EXECUTIONS</div>
+                <div className="mt-1 text-xl font-semibold text-[#202722] tabular-nums">{obs.summary.total_agent_executions}</div>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="p-4">
-                <div className="text-xs text-slate-400">Tool Invocations</div>
-                <div className="mt-1 text-2xl font-bold text-blue-400">{obs.summary.total_tool_calls}</div>
+                <div className="text-[11px] font-medium text-[#737B75]">TOOL INVOCATIONS</div>
+                <div className="mt-1 text-xl font-semibold text-[#1D4ED8] tabular-nums">{obs.summary.total_tool_calls}</div>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="p-4">
-                <div className="text-xs text-slate-400">Failed / Blocked Tools</div>
-                <div className="mt-1 text-2xl font-bold text-rose-400">{obs.summary.failed_tool_calls}</div>
+                <div className="text-[11px] font-medium text-[#737B75]">FAILED / BLOCKED TOOLS</div>
+                <div className="mt-1 text-xl font-semibold text-[#B91C1C] tabular-nums">{obs.summary.failed_tool_calls}</div>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="p-4">
-                <div className="text-xs text-slate-400">Avg Agent Latency</div>
-                <div className="mt-1 text-2xl font-bold text-emerald-400">{obs.summary.avg_agent_duration_ms} ms</div>
+                <div className="text-[11px] font-medium text-[#737B75]">AVG AGENT LATENCY</div>
+                <div className="mt-1 text-xl font-semibold text-[#166534] tabular-nums">{obs.summary.avg_agent_duration_ms} ms</div>
               </CardContent>
             </Card>
           </div>
@@ -133,32 +133,32 @@ export default function ObservabilityPage() {
           <CardHeader>
             <CardTitle>Benchmark Evaluation Runs</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-0 overflow-x-auto">
             {evalRuns.length === 0 ? (
-              <p className="text-sm text-slate-500">No evaluation runs recorded yet.</p>
+              <p className="p-5 text-xs text-[#737B75]">No evaluation runs recorded yet.</p>
             ) : (
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-800 text-xs uppercase text-slate-400">
+              <table className="w-full text-left text-xs">
+                <thead className="border-y border-[#E5E7E2] bg-[#FAFAF7] text-[11px] font-semibold uppercase text-[#737B75]">
                   <tr>
-                    <th className="py-2 pr-4">Run Name</th>
-                    <th className="py-2 pr-4">Cases</th>
-                    <th className="py-2 pr-4">Completion</th>
-                    <th className="py-2 pr-4">Financial Accuracy</th>
-                    <th className="py-2 pr-4">Groundedness</th>
-                    <th className="py-2 pr-4">Avg Latency</th>
+                    <th className="py-2.5 px-4">Run Name</th>
+                    <th className="py-2.5 pr-4">Cases</th>
+                    <th className="py-2.5 pr-4">Completion</th>
+                    <th className="py-2.5 pr-4">Financial Accuracy</th>
+                    <th className="py-2.5 pr-4">Groundedness</th>
+                    <th className="py-2.5 pr-4">Avg Latency</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/70">
+                <tbody className="divide-y divide-[#E5E7E2]">
                   {evalRuns.map((r) => (
-                    <tr key={r.id}>
-                      <td className="py-2.5 pr-4 font-medium text-white">{r.name}</td>
+                    <tr key={r.id} className="hover:bg-[#FAFAF7]">
+                      <td className="py-2.5 px-4 font-medium text-[#202722]">{r.name}</td>
                       <td className="py-2.5 pr-4 font-mono">
                         {r.passed_cases}/{r.total_cases}
                       </td>
                       <td className="py-2.5 pr-4">{(r.task_completion_rate * 100).toFixed(0)}%</td>
-                      <td className="py-2.5 pr-4 text-emerald-400">{(r.financial_correctness * 100).toFixed(0)}%</td>
+                      <td className="py-2.5 pr-4 font-semibold text-[#166534]">{(r.financial_correctness * 100).toFixed(0)}%</td>
                       <td className="py-2.5 pr-4">{(r.groundedness_score * 100).toFixed(0)}%</td>
-                      <td className="py-2.5 pr-4 font-mono">{r.avg_latency_ms} ms</td>
+                      <td className="py-2.5 pr-4 font-mono text-[#737B75]">{r.avg_latency_ms} ms</td>
                     </tr>
                   ))}
                 </tbody>
@@ -170,18 +170,18 @@ export default function ObservabilityPage() {
         {/* Agent Execution Traces */}
         <Card>
           <CardHeader>
-            <CardTitle>Recent Agent & Tool Traces</CardTitle>
+            <CardTitle>Recent Agent &amp; Tool Traces</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-2.5">
             {obs?.executions.slice(0, 15).map((ex) => (
-              <div key={ex.id} className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-semibold text-blue-400">{ex.agent_name}</span>
-                    <span className="text-xs text-slate-300">{ex.task}</span>
+              <div key={ex.id} className="rounded-lg border border-[#E5E7E2] bg-[#FAFAF7] p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-mono text-xs font-semibold text-[#166534]">{ex.agent_name}</span>
+                    <span className="text-xs text-[#4A534C] truncate">{ex.task}</span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs text-slate-400">{ex.execution_time_ms} ms</span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-mono text-[11px] text-[#737B75]">{ex.execution_time_ms} ms</span>
                     <Badge tone={statusTone(ex.status)}>{ex.status}</Badge>
                   </div>
                 </div>

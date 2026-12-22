@@ -31,28 +31,29 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#090d16] px-4">
-      <Card className="w-full max-w-md border-slate-800">
+    <div className="flex min-h-screen items-center justify-center bg-[#F8F8F5] px-4">
+      <Card className="w-full max-w-md">
         <CardHeader className="text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600/20 border border-blue-500/40 text-blue-400">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-[#166534] text-white shadow-xs">
             <ShieldCheck className="h-6 w-6" />
           </div>
-          <CardTitle className="text-xl text-white">Create FinVoice Account</CardTitle>
+          <CardTitle className="text-xl text-[#202722]">Create FinVoice Account</CardTitle>
+          <p className="text-xs text-[#737B75]">AI Finance Operations &amp; Reconciliation Platform</p>
         </CardHeader>
         <CardContent className="space-y-4">
           {error && (
-            <div className="rounded-lg border border-rose-800/70 bg-rose-950/60 px-3 py-2 text-xs text-rose-300">
+            <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]">
               {error}
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-300">Full Name</label>
+              <label className="mb-1 block text-xs font-medium text-[#4A534C]">Full Name</label>
               <Input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Priya Sharma" />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-300">Email</label>
+              <label className="mb-1 block text-xs font-medium text-[#4A534C]">Email</label>
               <Input
                 type="email"
                 required
@@ -62,7 +63,7 @@ export default function RegisterPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-300">Password</label>
+              <label className="mb-1 block text-xs font-medium text-[#4A534C]">Password</label>
               <Input
                 type="password"
                 required
@@ -77,9 +78,9 @@ export default function RegisterPage() {
             </Button>
           </form>
 
-          <div className="text-center text-xs text-slate-400">
+          <div className="text-center text-xs text-[#737B75]">
             Already have an account?{" "}
-            <Link href="/login" className="text-blue-400 hover:underline">
+            <Link href="/login" className="font-medium text-[#166534] hover:underline">
               Sign in
             </Link>
           </div>

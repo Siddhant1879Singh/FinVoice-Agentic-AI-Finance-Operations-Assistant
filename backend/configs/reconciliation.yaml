@@ -1,18 +1,24 @@
 # FinVoice 2.0 Reconciliation Engine Configuration
-# Preserves configurable thresholds and tolerances from AI Finance Controller
+# All thresholds and tolerances are validated on load by app.reconciliation.config.ReconciliationConfig.
 
 router:
+  # Score >= high_confidence routes straight to deterministic validation (no LLM call).
   high_confidence: 0.85
+  # Score in [mid_band_min, high_confidence) routes to advisory AI verification.
+  # Must be strictly less than high_confidence.
   mid_band_min: 0.50
 
 ai_verification:
+  # Minimum AI confidence required to propose a match for deterministic validation.
   acceptance_threshold: 0.75
-  provider: "mock" # "mock" or "live" (live uses FinVoice LLMProviderService)
+  # Valid values: "mock" (deterministic offline) or "live" (uses FinVoice LLMProviderService).
+  provider: "mock"
   model: "gemini-2.0-flash"
   max_retries: 2
   timeout_seconds: 15.0
 
 validator:
+  # BOTH absolute and percentage tolerances are enforced independently using Decimal arithmetic.
   max_amount_abs_tolerance: 28.0
   max_amount_pct_tolerance: 0.05
   max_date_tolerance_days: 10
@@ -26,6 +32,7 @@ candidate_generation:
   enable_proximity_blocking: true
 
 scoring:
+  # Feature weights are nonnegative and normalized to sum to 1.0 during RapidFuzz scoring.
   weight_name: 0.40
   weight_amount: 0.40
   weight_date: 0.20
