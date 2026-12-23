@@ -1,10 +1,10 @@
-"""Embedding & cross-encoder reranking with offline-safe local fallbacks."""
+"""Gemini embeddings and similarity reranking, with a local word-hash fallback when no key is set."""
 
 from functools import lru_cache
 import hashlib
-import math
 import re
 
+import httpx
 import numpy as np
 
 from app.core.config import get_settings
@@ -12,11 +12,16 @@ from app.core.logging import get_logger
 
 logger = get_logger(__name__)
 
-EMBEDDING_DIM = 384
+EMBEDDING_DIM = 768
+GEMINI_EMBED_MODEL = "gemini-embedding-001"
+GEMINI_EMBED_URL = (
+    f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_EMBED_MODEL}:batchEmbedContents"
+)
+BATCH_SIZE = 100
 
 
 def _hashed_ngram_embedding(text: str, dim: int = EMBEDDING_DIM) -> np.ndarray:
-    """Deterministic local 384-dim semantic/lexical projection for offline environments."""
+    """Deterministic lexical projection (no meaning, only shared words)."""
     vec = np.zeros(dim, dtype=np.float32)
     tokens = re.findall(r"[a-z0-9₹$]+", text.lower())
     if not tokens:
@@ -35,50 +40,55 @@ def _hashed_ngram_embedding(text: str, dim: int = EMBEDDING_DIM) -> np.ndarray:
 
 
 class EmbeddingService:
-    """Loads SentenceTransformer when cached/available; otherwise uses deterministic local embeddings."""
+    """Uses the Gemini API when GOOGLE_API_KEY is set; otherwise local word hashing."""
 
     def __init__(self):
-        self.settings = get_settings()
-        self._st_model = None
-        self._reranker = None
-        self._tried_load = False
+        self.api_key = get_settings().google_api_key
+        if not self.api_key:
+            logger.warning("GOOGLE_API_KEY not set; using word-hash embeddings (not semantic).")
 
-    def _try_load_models(self) -> None:
-        if self._tried_load:
-            return
-        self._tried_load = True
-        try:
-            from sentence_transformers import CrossEncoder, SentenceTransformer
+    def _gemini_embed(self, texts: list[str], task_type: str) -> np.ndarray:
+        vectors: list[list[float]] = []
+        with httpx.Client(timeout=30) as client:
+            for start in range(0, len(texts), BATCH_SIZE):
+                body = {
+                    "requests": [
+                        {
+                            "model": f"models/{GEMINI_EMBED_MODEL}",
+                            "content": {"parts": [{"text": t}]},
+                            "taskType": task_type,
+                            "outputDimensionality": EMBEDDING_DIM,
+                        }
+                        for t in texts[start : start + BATCH_SIZE]
+                    ]
+                }
+                # Errors are raised on purpose: hashed vectors must never mix with Gemini vectors.
+                response = client.post(
+                    GEMINI_EMBED_URL, headers={"x-goog-api-key": self.api_key}, json=body
+                )
+                response.raise_for_status()
+                vectors.extend(item["values"] for item in response.json()["embeddings"])
 
-            self._st_model = SentenceTransformer(
-                self.settings.embedding_model_name, local_files_only=True
-            )
-            self._reranker = CrossEncoder(
-                self.settings.reranker_model_name, local_files_only=True
-            )
-            logger.info("Loaded cached SentenceTransformer and CrossEncoder models.")
-        except Exception:
-            logger.info("Using deterministic local embedding/reranker fallback (models not locally cached).")
+        arr = np.asarray(vectors, dtype=np.float32)
+        # Shortened Gemini vectors are not unit length, and the FAISS index uses inner product.
+        norms = np.linalg.norm(arr, axis=1, keepdims=True)
+        return arr / np.where(norms == 0, 1, norms)
 
-    def embed_texts(self, texts: list[str]) -> np.ndarray:
+    def embed_texts(self, texts: list[str], task_type: str = "RETRIEVAL_DOCUMENT") -> np.ndarray:
         if not texts:
             return np.zeros((0, EMBEDDING_DIM), dtype=np.float32)
-        self._try_load_models()
-        if self._st_model is not None:
-            embs = self._st_model.encode(texts, normalize_embeddings=True)
-            return np.asarray(embs, dtype=np.float32)
+        if self.api_key:
+            return self._gemini_embed(texts, task_type)
         return np.vstack([_hashed_ngram_embedding(t) for t in texts]).astype(np.float32)
 
     def rerank(self, query: str, passages: list[str]) -> list[float]:
         if not passages:
             return []
-        self._try_load_models()
-        if self._reranker is not None:
-            pairs = [(query, p) for p in passages]
-            scores = self._reranker.predict(pairs)
-            return [float(1.0 / (1.0 + math.exp(-float(s)))) for s in scores]
+        if self.api_key:
+            q_vec = self._gemini_embed([query], "RETRIEVAL_QUERY")[0]
+            p_vecs = self._gemini_embed(passages, "RETRIEVAL_DOCUMENT")
+            return [float(max(0.0, min(1.0, score))) for score in p_vecs @ q_vec]
 
-        # Deterministic token-overlap + exact phrase reranker
         q_tokens = set(re.findall(r"[a-z0-9₹$]+", query.lower()))
         q_lower = query.lower()
         scores: list[float] = []
