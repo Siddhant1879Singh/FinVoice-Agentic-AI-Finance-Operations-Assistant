@@ -1,6 +1,6 @@
 # Render Blueprint for FinVoice 2.0 Backend
 # Architecture: Vercel (Frontend) + Render Docker Web Service (Backend) + Neon PostgreSQL (Database)
-# Redis and LiveKit Cloud are optional for initial deployment (in-memory & browser fallbacks built in).
+# AI: Gemini only. Redis and LiveKit Cloud are optional.
 
 services:
   - type: web
@@ -8,11 +8,11 @@ services:
     runtime: docker
     rootDir: backend
     dockerfilePath: ./Dockerfile
-    # Free tier (512 MB RAM, spins down after 15m idle). Upgrade to Starter/Standard if OCR+embeddings exceed 512 MB.
+    region: singapore
     plan: free
     healthCheckPath: /ready
-    preDeployCommand: alembic upgrade head
-    startCommand: sh -c "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"
+    # Free plan has no pre-deploy command, so migrations run at startup.
+    dockerCommand: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"
     envVars:
       - key: APP_ENV
         value: production
@@ -20,23 +20,24 @@ services:
         value: "false"
       - key: SECRET_KEY
         generateValue: true
-      # Neon PostgreSQL pooled connection string (e.g. postgresql+psycopg://...pooler...neon.tech/neondb?sslmode=require)
       - key: DATABASE_URL
         sync: false
-      # Neon PostgreSQL direct/unpooled connection string (recommended for Alembic migrations)
       - key: DATABASE_URL_UNPOOLED
         sync: false
-      # Vercel frontend origin(s), comma-separated (e.g. https://finvoice.vercel.app) — never '*'
       - key: CORS_ORIGINS
         sync: false
-      # LLM provider (optional; reconciliation defaults to mock mode unless provider: "live" in configs/reconciliation.yaml)
+      # Gemini: chat, embeddings and reranking
       - key: PRIMARY_LLM_PROVIDER
-        value: openai
-      - key: OPENAI_API_KEY
+        value: gemini
+      - key: GOOGLE_API_KEY
         sync: false
-      - key: OPENAI_MODEL
-        value: gpt-4o-mini
-      # Durable Object Storage: Cloudflare R2 (required in production unless ALLOW_EPHEMERAL_STORAGE=true)
+      - key: GEMINI_MODEL
+        value: gemini-3.8-flash
+      # Voice in the browser, so no OpenAI speech APIs
+      - key: STT_PROVIDER
+        value: browser
+      - key: TTS_PROVIDER
+        value: browser
       - key: STORAGE_PROVIDER
         value: r2
       - key: R2_ENDPOINT_URL
@@ -47,10 +48,9 @@ services:
         sync: false
       - key: R2_SECRET_ACCESS_KEY
         sync: false
-      # Optional: Redis (leave unset to use built-in in-memory cache/rate-limit fallback)
+      # Optional
       - key: REDIS_URL
         sync: false
-      # Optional: LiveKit Cloud for real-time voice rooms
       - key: LIVEKIT_URL
         sync: false
       - key: LIVEKIT_API_KEY
