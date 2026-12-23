@@ -53,6 +53,8 @@ class FaissVectorStore:
             try:
                 self.index = faiss.read_index(str(self.index_path))
                 self.metadata = json.loads(self.meta_path.read_text(encoding="utf-8"))
+                if self.index.d != EMBEDDING_DIM:
+                    raise ValueError(f"index has {self.index.d} dims, expected {EMBEDDING_DIM}")
             except Exception as exc:
                 logger.warning("Failed to read local FAISS index (%s); starting empty.", exc)
                 self.index = faiss.IndexFlatIP(EMBEDDING_DIM)
@@ -98,7 +100,7 @@ class FaissVectorStore:
         with self._lock:
             if self.index.ntotal == 0:
                 return []
-            q_vec = get_embedding_service().embed_texts([query])
+            q_vec = get_embedding_service().embed_texts([query], "RETRIEVAL_QUERY")
             fetch_k = min(self.index.ntotal, max(top_k * 3, 20))
             scores, indices = self.index.search(q_vec, fetch_k)
             results: list[tuple[dict[str, Any], float]] = []
