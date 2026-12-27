@@ -11,8 +11,6 @@ services:
     region: singapore
     plan: free
     healthCheckPath: /ready
-    # Free plan has no pre-deploy command, so migrations run at startup.
-    dockerCommand: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"
     envVars:
       - key: APP_ENV
         value: production
